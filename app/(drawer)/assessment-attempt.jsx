@@ -96,16 +96,21 @@ function isAptitudeSection(section, index) {
   return key.includes('apt') || key.includes('cognit') || getDomainMeta(section, index)?.id === 'aptitude';
 }
 
+// "I Don't Know" counts as answered for progress, but is sent with no option so it scores 0.
 function hasAnswerValue(ans) {
   return Boolean(
     ans &&
-    ((ans.likertValue !== undefined && ans.likertValue !== null) ||
+    (ans.dontKnow === true ||
+      (ans.likertValue !== undefined && ans.likertValue !== null) ||
       (ans.selectedOptionId !== undefined && ans.selectedOptionId !== null) ||
       (ans.optionKey !== undefined && ans.optionKey !== null))
   );
 }
 
+const DONT_KNOW_ANSWER = { selectedOptionId: null, optionKey: null, dontKnow: true };
+
 function toSavePayload(questionId, ans) {
+  if (ans?.dontKnow === true) return { questionId, dontKnow: true };
   return {
     questionId,
     ...(ans.likertValue !== undefined && ans.likertValue !== null ? { likertValue: ans.likertValue } : {}),
@@ -233,7 +238,9 @@ export default function AssessmentAttemptScreen() {
       loadedSections.forEach((sec) => {
         if (Array.isArray(sec.questions)) {
           sec.questions.forEach((q) => {
-            if (q.userAnswer) {
+            if (q.userAnswer?.dontKnow === true) {
+              initialAnswers[q.id] = { ...DONT_KNOW_ANSWER };
+            } else if (q.userAnswer) {
               initialAnswers[q.id] = {
                 likertValue: q.userAnswer.likertValue ?? q.userAnswer.value ?? null,
                 selectedOptionId: q.userAnswer.selectedOptionId ?? q.userAnswer.optionId ?? null,
@@ -342,12 +349,7 @@ export default function AssessmentAttemptScreen() {
   }, [sections]);
 
   const totalAnsweredCount = useMemo(() => {
-    return Object.values(answers).filter(
-      (a) =>
-        (a && a.likertValue !== undefined && a.likertValue !== null) ||
-        (a && a.selectedOptionId !== undefined && a.selectedOptionId !== null) ||
-        (a && a.optionKey !== undefined && a.optionKey !== null)
-    ).length;
+    return Object.values(answers).filter(hasAnswerValue).length;
   }, [answers]);
 
   const overallPercent = Math.min(
@@ -360,12 +362,7 @@ export default function AssessmentAttemptScreen() {
     return sections.map((sec, idx) => {
       const qList = Array.isArray(sec.questions) ? sec.questions : [];
       const totalInSec = qList.length;
-      const answeredInSec = qList.filter(
-        (q) =>
-          (answers[q.id]?.likertValue !== undefined && answers[q.id]?.likertValue !== null) ||
-          (answers[q.id]?.selectedOptionId !== undefined && answers[q.id]?.selectedOptionId !== null) ||
-          (answers[q.id]?.optionKey !== undefined && answers[q.id]?.optionKey !== null)
-      ).length;
+      const answeredInSec = qList.filter((q) => hasAnswerValue(answers[q.id])).length;
       const isComplete = totalInSec > 0 && answeredInSec === totalInSec;
       return {
         index: idx,
@@ -461,7 +458,7 @@ export default function AssessmentAttemptScreen() {
   }, []);
 
   // Answer selection with debounced auto-save
-  function handleSelectAnswer(questionId, { likertValue, selectedOptionId, optionKey }) {
+  function handleSelectAnswer(questionId, { likertValue, selectedOptionId, optionKey, dontKnow }) {
     if (submittingRef.current) return;
     if (isAptitudeSection(activeSection, currentSectionIndex) && aptitudeExpired) return;
 
@@ -471,6 +468,7 @@ export default function AssessmentAttemptScreen() {
       ...(likertValue !== undefined ? { likertValue } : {}),
       ...(selectedOptionId !== undefined ? { selectedOptionId } : {}),
       ...(optionKey !== undefined ? { optionKey } : {}),
+      ...(dontKnow ? { dontKnow: true } : {}),
     };
     setAnswers((prev) => ({ ...prev, [questionId]: nextAnswer }));
 
@@ -479,6 +477,7 @@ export default function AssessmentAttemptScreen() {
       likertValue,
       selectedOptionId,
       optionKey,
+      dontKnow: Boolean(dontKnow),
     };
 
     if (saveTimeoutRef.current) {
@@ -509,11 +508,7 @@ export default function AssessmentAttemptScreen() {
       if (isAptitudeSection(sec, sIdx)) return;
       const qList = Array.isArray(sec.questions) ? sec.questions : [];
       qList.forEach((q, qIdx) => {
-        const isAnswered =
-          (answers[q.id]?.likertValue !== undefined && answers[q.id]?.likertValue !== null) ||
-          (answers[q.id]?.selectedOptionId !== undefined && answers[q.id]?.selectedOptionId !== null) ||
-          (answers[q.id]?.optionKey !== undefined && answers[q.id]?.optionKey !== null);
-        if (!isAnswered) {
+        if (!hasAnswerValue(answers[q.id])) {
           list.push({
             sectionIndex: sIdx,
             sectionTitle: sec.title || ASSESSMENT_DOMAINS[sIdx]?.title || `Section ${sIdx + 1}`,
@@ -1321,10 +1316,7 @@ export default function AssessmentAttemptScreen() {
                 ? PROFILING_SP_OPTIONS
                 : [];
 
-            const isAnswered =
-              (currentAnswer.likertValue !== undefined && currentAnswer.likertValue !== null) ||
-              (currentAnswer.selectedOptionId !== undefined && currentAnswer.selectedOptionId !== null) ||
-              (currentAnswer.optionKey !== undefined && currentAnswer.optionKey !== null);
+            const isAnswered = hasAnswerValue(currentAnswer);
 
             return (
               <View
@@ -1545,10 +1537,13 @@ export default function AssessmentAttemptScreen() {
                     <View style={{ gap: 8 }}>
                       {questionOptions.map((opt, optIndex) => {
                         const optionLetter = String.fromCharCode(65 + optIndex);
+                        // DB options have no `key`; without the guard, undefined === undefined
+                        // would mark every option of an unanswered question as selected.
                         const isSelected =
-                          currentAnswer.selectedOptionId === opt.id ||
-                          currentAnswer.selectedOptionId === opt.key ||
-                          currentAnswer.optionKey === optionLetter;
+                          !currentAnswer.dontKnow &&
+                          (currentAnswer.selectedOptionId === opt.id ||
+                            (opt.key != null && currentAnswer.selectedOptionId === opt.key) ||
+                            currentAnswer.optionKey === optionLetter);
                         const optionImage =
                           opt.image ||
                           (typeof opt.optionText === 'string' &&
@@ -1626,6 +1621,44 @@ export default function AssessmentAttemptScreen() {
                           </TouchableOpacity>
                         );
                       })}
+                      {isAptitudeActive && (
+                        <TouchableOpacity
+                          activeOpacity={0.8}
+                          disabled={aptitudeExpired}
+                          onPress={() => handleSelectAnswer(question.id, DONT_KNOW_ANSWER)}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 8,
+                            borderRadius: 12,
+                            paddingVertical: 11,
+                            paddingHorizontal: 12,
+                            borderWidth: 1,
+                            borderStyle: 'dashed',
+                            borderColor: currentAnswer.dontKnow ? '#d97706' : borderColor,
+                            backgroundColor: currentAnswer.dontKnow
+                              ? (darkMode ? '#d9770625' : '#fffbeb')
+                              : (darkMode ? '#18181c' : '#ffffff'),
+                            opacity: aptitudeExpired ? 0.6 : 1,
+                          }}
+                        >
+                          <Ionicons
+                            name={currentAnswer.dontKnow ? 'checkmark-circle' : 'help-circle-outline'}
+                            size={16}
+                            color={currentAnswer.dontKnow ? '#d97706' : subtextColor}
+                          />
+                          <Text
+                            style={{
+                              color: currentAnswer.dontKnow ? '#b45309' : textColor,
+                              fontSize: 13,
+                              fontWeight: currentAnswer.dontKnow ? '800' : '600',
+                            }}
+                          >
+                            I Don't Know
+                          </Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
                   )}
                 </View>
