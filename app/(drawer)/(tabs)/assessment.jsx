@@ -82,10 +82,11 @@ export default function AssessmentLandingScreen() {
         attemptsRes.status === 'fulfilled' && Array.isArray(attemptsRes.value)
           ? attemptsRes.value
           : [];
-      setMyAttempts(attempts);
-
-      // Incomplete attempts are retained in history, but a fresh start creates
-      // a new attempt instead of resuming abandoned answers.
+      // History lists COMPLETED tests only (each has a report). Unfinished attempts are never resumed
+      // (a fresh start creates a new attempt), so they are hidden instead of showing "In Progress / Abandoned".
+      setMyAttempts(
+        attempts.filter((a) => a.status === 'completed' || a.status === 'COMPLETED' || a.isCompleted === true)
+      );
 
       // Find latest completed attempt
       const completed = attempts.filter(
@@ -955,7 +956,7 @@ export default function AssessmentLandingScreen() {
                   textAlign: 'center',
                 }}
               >
-                No past assessment attempts yet.
+                No completed assessments yet.
               </Text>
               <Text
                 style={{
