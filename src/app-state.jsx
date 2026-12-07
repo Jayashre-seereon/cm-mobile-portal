@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { notifications as notificationItems } from './careermap-data';
 import { ensureAccessToken } from './api/axios';
-import { flushPendingPayments, getPendingPayments } from './subscription-flow-pending';
 import { getNotifications, markNotificationsRead } from './api/notificationApi';
 import { getMentorBookings, getSubscriptions, getTestHistory } from './api/profile';
 import { useAuthStore } from './store/auth-store';
@@ -490,15 +489,6 @@ export function AppStateProvider({ children }) {
             }
             if (subscriptionResponse !== null) {
                 applySubscriptionItems(extractResponseItems(subscriptionResponse), requestUserId);
-            }
-
-            // Subscription payments captured by Razorpay but not yet verified (timeout, app closed...)
-            // are verified again here; a success reloads the subscriptions.
-            if (getPendingPayments(requestUserId).length > 0) {
-                const { activated } = await flushPendingPayments(requestUserId).catch(() => ({ activated: 0 }));
-                if (activated > 0 && isMounted && isStillCurrentUser()) {
-                    await refreshSubscriptionData().catch(() => null);
-                }
             }
         }
 

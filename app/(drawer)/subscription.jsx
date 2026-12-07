@@ -3,13 +3,11 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, ScrollView, Text, View,useWindowDimensions } from 'react-native';
 import { useAppState } from '../../src/app-state';
-import { createOrder, getPlans } from '../../src/api/planApi';
+import { confirmSubscriptionPayment, createOrder, getPlans } from '../../src/api/planApi';
 import { getAssessmentAccessStatus } from '../../src/api/psychometricAssessmentApi';
 import { palette, subscriptions as fallbackSubscriptions } from '../../src/careermap-data';
 import { AnimatedPressable, Pill, Screen, SectionHeader } from '../../src/careermap-ui';
 import { openRazorpayCheckout } from '../../src/utils/razorpay';
-import { flushPendingPayments, getPendingPayments, savePendingPayment, verifyPendingPayment } from '../../src/subscription-flow-pending';
-import { useAuthStore } from '../../src/store/auth-store';
 import RenderHTML from 'react-native-render-html';
 
 const SUPPORT_EMAIL = 'support@careermap.in';
@@ -58,7 +56,7 @@ function findComparePlanMatch(plans, label) {
 }
 
 export default function SubscriptionScreen() {
-    const { activeSubscriptionPlanIds, preferences, userProfile, subscriptionRecords } = useAppState();
+    const { activeSubscriptionPlanIds, preferences, userProfile } = useAppState();
     const { width: screenWidth } = useWindowDimensions();
     const { returnTo } = useLocalSearchParams();
     const [plans, setPlans] = useState(fallbackSubscriptions);
@@ -68,23 +66,6 @@ export default function SubscriptionScreen() {
     const [processingStage, setProcessingStage] = useState('');
     const processingRef = useRef(false);
     const [isAssessmentLockedOrCompleted, setIsAssessmentLockedOrCompleted] = useState(false);
-
-    const getCurrentUserId = () => {
-        const user = useAuthStore.getState().user;
-        return String(user?.id ?? user?._id ?? '');
-    };
-
-    const getPlanBackendIds = (plan) => [plan?.apiId, plan?.raw?.id, plan?.raw?.planId]
-        .filter((id) => id !== null && id !== undefined && id !== '')
-        .map((id) => String(id).trim());
-
-    // Expiry of the user's active subscription for this plan (from /my-subscriptions).
-    const getCurrentPlanExpiry = (plan) => {
-        const ids = getPlanBackendIds(plan);
-        const record = (subscriptionRecords || []).find((item) => String(item?.status || '').toLowerCase() === 'active'
-            && ids.includes(String(item?.backendPlanId || '')));
-        return record?.expiryDate && record.expiryDate !== 'Expiry date not available' ? record.expiryDate : '';
-    };
 
     const hasAssessmentModule = (plan) => {
         const modules = Array.isArray(plan?.modules) ? plan.modules : Array.isArray(plan?.raw?.modules) ? plan.raw.modules : [];
@@ -199,18 +180,7 @@ export default function SubscriptionScreen() {
         });
     };
 
-    const confirmRepurchase = (plan, expiry) => new Promise((resolve) => {
-        Alert.alert(
-            'You already have this plan',
-            `${plan.name} is active${expiry ? ` until ${expiry}` : ''}. Buying it again is charged in full and starts a new period from today; the remaining days of the current period are not added to it. Continue only if you need another assessment attempt.`,
-            [
-                { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-                { text: 'Buy again', onPress: () => resolve(true) },
-            ],
-            { cancelable: true, onDismiss: () => resolve(false) },
-        );
-    });
-
+    // Same flow as the user portal: tap -> create order -> Razorpay -> verify -> payment success.
     const handleSelectPlan = async (plan) => {
         // Ref guard: two taps delivered before React re-renders must not start two orders.
         if (!plan?.id || processingRef.current) {
@@ -221,23 +191,6 @@ export default function SubscriptionScreen() {
         try {
             setIsProcessingPlan(plan.id);
             setProcessingStage('order');
-            const userId = getCurrentUserId();
-
-            // A previous payment that was charged but not yet activated: finish it instead of charging again.
-            if (getPendingPayments(userId).length > 0) {
-                setProcessingStage('verifying');
-                const { stillPending } = await flushPendingPayments(userId);
-                if (stillPending > 0) {
-                    Alert.alert('Payment still being activated', `We received an earlier payment that is still being activated, so we have not started a new one. Please try again in a few minutes, or contact ${SUPPORT_EMAIL}.`);
-                    return;
-                }
-                setProcessingStage('order');
-            }
-
-            if (isCurrentPlan(plan)) {
-                const confirmed = await confirmRepurchase(plan, getCurrentPlanExpiry(plan));
-                if (!confirmed) return;
-            }
 
             const backendPlanId = plan.apiId || plan.raw?.id || plan.id;
             let orderResponse;
@@ -284,31 +237,24 @@ export default function SubscriptionScreen() {
                 return;
             }
 
-            // Money is captured now: keep the proof on the device before calling the server.
-            const pending = {
-                userId,
-                planId: backendPlanId,
-                planKey: plan.id,
-                razorpay_order_id: paymentResponse?.razorpay_order_id || order.id,
-                razorpay_payment_id: paymentResponse?.razorpay_payment_id,
-                razorpay_signature: paymentResponse?.razorpay_signature,
-            };
-            savePendingPayment(pending);
+            // Money is taken now. Confirm it (verify-payment, then check status). Even if this phone loses
+            // connection, Razorpay's webhook activates the plan on the server, same as the user portal.
+            const orderId = paymentResponse?.razorpay_order_id || order.id;
+            const paymentId = paymentResponse?.razorpay_payment_id;
             setProcessingStage('verifying');
 
-            const result = await verifyPendingPayment(pending);
-            if (result.ok) {
-                goToPaymentSuccess(plan, backendPlanId, pending.razorpay_order_id, pending.razorpay_payment_id);
+            const result = await confirmSubscriptionPayment({
+                planId: backendPlanId,
+                razorpay_order_id: orderId,
+                razorpay_payment_id: paymentId,
+                razorpay_signature: paymentResponse?.razorpay_signature,
+            });
+            if (result === 'active') {
+                goToPaymentSuccess(plan, backendPlanId, orderId, paymentId);
                 return;
             }
 
-            const paymentRef = pending.razorpay_payment_id || pending.razorpay_order_id;
-            if (result.permanent) {
-                Alert.alert('Payment issue', `${getApiErrorText(result.error, 'Payment verification failed.')} If you were charged, please contact ${SUPPORT_EMAIL} with payment id ${paymentRef}.`);
-            }
-            else {
-                Alert.alert('Payment received', `Your payment was received but your plan could not be activated yet (the server did not respond). We will keep trying automatically, so please reopen the app in a few minutes. If it is still not active, contact ${SUPPORT_EMAIL} with payment id ${paymentRef}. Do not pay again.`);
-            }
+            Alert.alert('Payment received', `Your plan will be activated automatically in a few minutes, please do not pay again. If it is not active in 30 minutes, contact ${SUPPORT_EMAIL} with payment id ${paymentId || orderId}.`);
         }
         catch (error) {
             Alert.alert('Payment issue', getApiErrorText(error, 'Payment failed. Please try again.'));
@@ -346,13 +292,10 @@ export default function SubscriptionScreen() {
         {plans.map((plan) => {
           const currentPlan = isCurrentPlan(plan);
           const allowRetake = currentPlan && hasAssessmentModule(plan);
-          // Renewing an active non-assessment plan early would charge in full and start a new period from
-          // today (remaining days lost), so it is offered again only once the current period has ended.
-          const renewBlocked = currentPlan && !allowRetake;
-          const currentExpiry = currentPlan ? getCurrentPlanExpiry(plan) : '';
-          const buttonDisabled = Boolean(isProcessingPlan) || renewBlocked;
+          // Same as the user portal: every plan can be bought, only one purchase runs at a time.
+          const buttonDisabled = Boolean(isProcessingPlan);
           const buttonLabel = currentPlan
-            ? (allowRetake ? 'Buy Retake / Subscribe Again' : (currentExpiry ? `Current Plan - active until ${currentExpiry}` : 'Current Plan'))
+            ? (allowRetake ? 'Buy Retake / Subscribe Again' : 'Renew / Subscribe Again')
             : 'Choose Plan';
           const statusLabel = currentPlan && allowRetake && isAssessmentLockedOrCompleted ? 'Assessment Completed' : '';
           const statusTone = '#ea872e';
@@ -413,7 +356,7 @@ export default function SubscriptionScreen() {
               className="mt-1 rounded-[14px] py-3"
               onPress={() => void handleSelectPlan(plan)}
               disabled={buttonDisabled}
-              style={{ backgroundColor: palette.primary, opacity: renewBlocked ? 0.6 : 1 }}
+              style={{ backgroundColor: palette.primary }}
             >
               <Text className="text-center text-[14px] font-extrabold" style={{ color: '#fff' }}>
                 {isProcessingPlan === plan.id ? (processingStage === 'verifying' ? 'Payment received, activating...' : 'Processing...') : buttonLabel}
