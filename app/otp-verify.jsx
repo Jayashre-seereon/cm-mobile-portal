@@ -8,6 +8,7 @@ import { useAppState } from '../src/app-state';
 import { AnimatedBackground } from '../src/animated-background';
 import { palette } from '../src/careermap-data';
 import { AnimatedPressable } from '../src/careermap-ui';
+import AccountPickerModal from '../src/components/AccountPickerModal';
 import KeyboardAwareScroll from '../src/components/KeyboardAwareScroll';
 import { ZoomInPage } from '../src/page-transition';
 import { useAuthStore } from '../src/store/auth-store';
@@ -44,6 +45,34 @@ export default function OtpVerifyScreen() {
     type: 'idle',
     message: '',
   });
+  // Set when this mobile number belongs to several accounts: { accounts, selectionToken }.
+  const [accountChoice, setAccountChoice] = useState(null);
+
+  const finishLogin = (response) => {
+    const profileIncomplete = Boolean(response?.profileIncomplete);
+
+    setTempToken('');
+    setAccessToken(response.accessToken || '');
+    setRefreshToken(response.refreshToken || '');
+    setUser(response.user || null);
+    setProfileIncomplete(profileIncomplete);
+    // Lets the header "Switch account" move between the accounts offered at this login.
+    useAuthStore.getState().setSwitchToken(response.switchToken || '');
+    useAuthStore.getState().setPendingInstituteOnboarding(false);
+    markAuthenticatedSession();
+
+    void createUserHistoryEntry().catch((error) => {
+      console.log('User history log failed', error?.response?.data || error?.message || error);
+    });
+
+    const profile = mapApiUserToProfile(response.user);
+    if (profile) {
+      saveUserProfile(profile);
+    }
+
+    clearAuthFlow();
+    router.replace(next || '/(drawer)/(tabs)');
+  };
 
   const handleVerifyOtp = async () => {
     if (otp.length !== 6) {
@@ -58,27 +87,11 @@ export default function OtpVerifyScreen() {
       const response = await verifyOtp(mobileNumber, otp, flowType);
 
       if (flowType === 'login') {
-        const profileIncomplete = Boolean(response?.profileIncomplete);
-
-        setTempToken('');
-        setAccessToken(response.accessToken || '');
-        setRefreshToken(response.refreshToken || '');
-        setUser(response.user || null);
-        setProfileIncomplete(profileIncomplete);
-        useAuthStore.getState().setPendingInstituteOnboarding(false);
-        markAuthenticatedSession();
-
-        void createUserHistoryEntry().catch((error) => {
-          console.log('User history log failed', error?.response?.data || error?.message || error);
-        });
-
-        const profile = mapApiUserToProfile(response.user);
-        if (profile) {
-          saveUserProfile(profile);
+        if (response?.multipleAccounts) {
+          setAccountChoice(response);
+          return;
         }
-
-        clearAuthFlow();
-        router.replace(next || '/(drawer)/(tabs)');
+        finishLogin(response);
         return;
       }
 
@@ -180,6 +193,15 @@ export default function OtpVerifyScreen() {
           ) : null}
         </KeyboardAwareScroll>
       </ZoomInPage>
+      <AccountPickerModal
+        choice={accountChoice}
+        dark={preferences.darkMode}
+        onCancel={() => setAccountChoice(null)}
+        onLoggedIn={(response) => {
+          setAccountChoice(null);
+          finishLogin(response);
+        }}
+      />
     </SafeAreaView>
   );
 }

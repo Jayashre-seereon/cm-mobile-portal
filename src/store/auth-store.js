@@ -155,6 +155,7 @@ function readPersistedAuth() {
       user: parsed?.state?.user || null,
       profileIncomplete: Boolean(parsed?.state?.profileIncomplete),
       pendingInstituteOnboarding: Boolean(parsed?.state?.pendingInstituteOnboarding),
+      switchToken: parsed?.state?.switchToken || '',
     };
   } catch {
     return {};
@@ -176,6 +177,7 @@ function persistAuthState(state) {
         user: state.user || null,
         profileIncomplete: Boolean(state.profileIncomplete),
         pendingInstituteOnboarding: Boolean(state.pendingInstituteOnboarding),
+        switchToken: state.switchToken || '',
       },
     });
 
@@ -204,6 +206,8 @@ export const useAuthStore = create((set) => ({
   user: persistedAuth.user || null,
   profileIncomplete: Boolean(persistedAuth.profileIncomplete),
   pendingInstituteOnboarding: Boolean(persistedAuth.pendingInstituteOnboarding),
+  // Signed list of the accounts offered at login (same email / mobile), for "Switch account".
+  switchToken: persistedAuth.switchToken || '',
 
   setSignupForm: (data) =>
     set((state) => ({
@@ -259,6 +263,13 @@ export const useAuthStore = create((set) => ({
       return { pendingInstituteOnboarding: Boolean(pendingInstituteOnboarding) };
     }),
 
+  setSwitchToken: (switchToken) =>
+    set((state) => {
+      const nextState = { ...state, switchToken: switchToken || '' };
+      persistAuthState(nextState);
+      return { switchToken: switchToken || '' };
+    }),
+
   clearAuthFlow: () =>
     set(() => ({
       signupForm: initialSignupForm,
@@ -277,6 +288,7 @@ export const useAuthStore = create((set) => ({
         profileIncomplete: false,
         pendingInstituteOnboarding: false,
         hasAuthenticatedSession: false,
+        switchToken: '',
       }));
   },
 }));

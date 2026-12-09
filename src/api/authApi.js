@@ -87,12 +87,39 @@ export async function verifyOtp(mobile, code, type = 'signup') {
   return response.data;
 }
 
+// `email` may also be a mobile number: the server finds every account with that email or mobile.
 export async function loginWithPassword(email, password) {
   const response = await api.post('/auth/login/password', {
     email,
     password,
   });
 
+  return response.data;
+}
+
+// Finish a login after the user picked one of several accounts sharing an email / mobile.
+export async function selectAccount(selectionToken, userId) {
+  const response = await api.post('/auth/select-account', {
+    selectionToken,
+    userId,
+  });
+
+  return response.data;
+}
+
+// Header "Switch account": the accounts this session may switch between (offered at login).
+export async function getSwitchAccounts(switchToken) {
+  const response = await api.post('/auth/switch-accounts', { switchToken });
+  return response.data;
+}
+
+// Open another of those accounts. The old session's refresh token is ended on the server.
+export async function switchAccount(switchToken, userId) {
+  const response = await api.post('/auth/switch-account', {
+    switchToken,
+    userId,
+    refreshToken: useAuthStore.getState().refreshToken || undefined,
+  });
   return response.data;
 }
 

@@ -1,12 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Redirect, router } from 'expo-router';
 import { Drawer } from 'expo-router/drawer';
+import { DrawerContentScrollView, DrawerItem, DrawerItemList } from '@react-navigation/drawer';
 import { Alert, Text, View } from 'react-native';
 import { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useAppState } from '../../src/app-state';
 import { palette } from '../../src/careermap-data';
 import { checkModuleAccess, getModules } from '../../src/api/moduleAccessApi';
+import { signOutOnServer } from '../../src/api/authApi';
 import { AppHeader } from '../../src/app-header';
 import FloatingContactActions from '../../src/components/FloatingContactActions';
 import { UnlockBottomSheet } from '../../src/careermap-ui';
@@ -30,6 +32,27 @@ export default function DrawerRoot() {
     const { preferences, unreadNotificationsCount } = useAppState();
     const [lockedModule, setLockedModule] = useState(null);
     const hasSession = useAuthStore((state) => state.hasAuthenticatedSession);
+    const clearAuthFlow = useAuthStore((state) => state.clearAuthFlow);
+    const logout = useAuthStore((state) => state.logout);
+    const [isLoggingOut, setIsLoggingOut] = useState(false);
+    // Logout at the bottom of the side menu: same steps as the Profile / Settings logout button
+    // (push-token removal + refresh-token revoke, a few seconds at most), then the local sign-out.
+    const handleDrawerLogout = async (navigation) => {
+        if (isLoggingOut) {
+            return;
+        }
+        try {
+            setIsLoggingOut(true);
+            navigation?.closeDrawer?.();
+            await signOutOnServer();
+        }
+        finally {
+            clearAuthFlow();
+            logout();
+            setIsLoggingOut(false);
+            router.replace('/auth-entry');
+        }
+    };
     // Once the user is logged in: ask for notification permission, get this phone's push token and save it on
     // the backend, so deadline reminders and notices also arrive as phone notifications. It does nothing on
     // phones whose APK has no push support, or on an emulator. The token is removed again on logout.
@@ -121,7 +144,15 @@ export default function DrawerRoot() {
         return <Redirect href="/auth-entry"/>;
     }
     return (<GestureHandlerRootView style={{ flex: 1 }}>
-        <Drawer screenOptions={{
+        <Drawer drawerContent={(props) => (<DrawerContentScrollView {...props} contentContainerStyle={{ paddingBottom: 120 }}>
+            <DrawerItemList {...props}/>
+            <DrawerItem
+              label={isLoggingOut ? 'Logging out...' : 'Logout'}
+              icon={({ size }) => <Ionicons name="log-out-outline" size={size} color={palette.danger}/>}
+              labelStyle={{ color: palette.danger, fontWeight: '700' }}
+              onPress={() => { void handleDrawerLogout(props.navigation); }}
+            />
+          </DrawerContentScrollView>)} screenOptions={{
             header: () => <AppHeader />,
             headerStyle: { backgroundColor: preferences.darkMode ? '#050505' : palette.background },
             headerTintColor: preferences.darkMode ? '#ffffff' : palette.text,
