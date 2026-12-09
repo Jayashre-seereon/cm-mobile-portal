@@ -1090,7 +1090,7 @@ export default function AssessmentAttemptScreen() {
                         fontWeight: '800',
                       }}
                     >
-                    {isCurrent ? '' : '30m'}
+                    {isCurrent ? '' : '40m'}
                     </Text>
                   </View>
                 )}
