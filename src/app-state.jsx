@@ -453,6 +453,15 @@ export function AppStateProvider({ children }) {
             setSubscriptionRecords([]);
             setTestHistory(initialTestHistory);
             setBookings(initialBookings);
+            if (loadedUserIdRef.current) {
+                // Switched straight from another signed-in account ("Switch account", no logout in
+                // between): also drop that account's locally kept profile, onboarding answers, saved
+                // careers and free-preview usage. The profile is filled again from the server below.
+                setUserProfile(mergeServerProfile(initialUserProfile, mapApiUserToProfile(useAuthStore.getState().user)));
+                setOnboarding(initialOnboardingState);
+                setSavedCareers(initialSavedCareers);
+                setFreeAccessUsageState(initialFreeAccessUsage);
+            }
         }
 
         const isStillCurrentUser = () => {

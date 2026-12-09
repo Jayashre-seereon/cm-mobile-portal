@@ -9,10 +9,27 @@ import { AnimatedBackground } from '../src/animated-background';
 import { BeeMascot } from '../src/bee-mascot';
 import { palette } from '../src/careermap-data';
 import { AnimatedPressable } from '../src/careermap-ui';
+import AccountPickerModal from '../src/components/AccountPickerModal';
 import KeyboardAwareScroll from '../src/components/KeyboardAwareScroll';
 import { ZoomInPage } from '../src/page-transition';
 import { useAuthStore } from '../src/store/auth-store';
-import { formatOtpMobile, getEmailError, getPasswordError, isValidEmail, isValidPassword, mapApiUserToProfile, normalizeMobile } from '../src/utils/auth';
+import { formatOtpMobile, getPasswordError, isValidEmail, isValidMobileNumber, isValidPassword, mapApiUserToProfile, normalizeMobile } from '../src/utils/auth';
+
+// The password login box accepts an email address OR a 10 digit mobile number.
+function isMobileLoginId(value = '') {
+  return /^[\d\s+()-]+$/.test(value.trim()) && isValidMobileNumber(value);
+}
+
+function isValidLoginId(value = '') {
+  return isValidEmail(value) || isMobileLoginId(value);
+}
+
+function getLoginIdError(value = '') {
+  if (!value.trim()) {
+    return 'Email or mobile number is required.';
+  }
+  return isValidLoginId(value) ? '' : 'Enter a valid email address or 10 digit mobile number.';
+}
 
 export default function LoginScreen() {
   const { onboarding, preferences, saveUserProfile } = useAppState();
@@ -44,8 +61,10 @@ export default function LoginScreen() {
   );
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [isSubmittingEmail, setIsSubmittingEmail] = useState(false);
-  const canSubmitEmail = isValidEmail(email) && isValidPassword(password);
-  const validateEmailField = (value) => getEmailError(value);
+  // Set when the email / mobile belongs to several accounts: { accounts, selectionToken }.
+  const [accountChoice, setAccountChoice] = useState(null);
+  const canSubmitEmail = isValidLoginId(email) && isValidPassword(password);
+  const validateEmailField = (value) => getLoginIdError(value);
   const validatePasswordField = (value) => getPasswordError(value);
 
   const completeLogin = (response) => {
@@ -55,6 +74,8 @@ export default function LoginScreen() {
     setRefreshToken(response.refreshToken || '');
     setUser(response.user || null);
     setProfileIncomplete(profileIncomplete);
+    // Lets the header "Switch account" move between the accounts offered at this login.
+    useAuthStore.getState().setSwitchToken(response.switchToken || '');
     useAuthStore.getState().setPendingInstituteOnboarding(false);
     markAuthenticatedSession();
 
@@ -157,7 +178,7 @@ export default function LoginScreen() {
     setFieldErrors(nextErrors);
 
     if (nextErrors.email) {
-      setStatus({ type: 'error', message: 'Enter a valid email address.' });
+      setStatus({ type: 'error', message: 'Enter a valid email address or 10 digit mobile number.' });
       return;
     }
 
@@ -169,12 +190,18 @@ export default function LoginScreen() {
     try {
       setIsSubmittingEmail(true);
       setStatus({ type: 'idle', message: '' });
-      const response = await loginWithPassword(email.trim(), password);
+      // Send a mobile number as plain 10 digits so spaces / +91 typed by the user do not matter.
+      const loginId = isValidEmail(email) ? email.trim() : normalizeMobile(email);
+      const response = await loginWithPassword(loginId, password);
+      if (response?.multipleAccounts) {
+        setAccountChoice(response);
+        return;
+      }
       completeLogin(response);
     } catch (error) {
       setStatus({
         type: 'error',
-        message: getApiErrorMessage(error, 'Failed to login with email and password.'),
+        message: getApiErrorMessage(error, 'Failed to login. Check your email / mobile and password.'),
       });
     } finally {
       setIsSubmittingEmail(false);
@@ -232,7 +259,7 @@ export default function LoginScreen() {
                   <Text
                     className={`text-center text-[12px] font-extrabold ${loginMode === 'email' ? 'text-white' : preferences.darkMode ? 'text-[#b7aeb9]' : 'text-muted'}`}
                   >
-                    Email
+                    Email/Password
                   </Text>
                 </AnimatedPressable>
               </View>
@@ -270,7 +297,7 @@ export default function LoginScreen() {
 
           {isExistingUser && loginMode === 'email' ? (
             <View className="gap-[14px]">
-              <Text className={`text-[12px] font-extrabold ${preferences.darkMode ? 'text-[#b7aeb9]' : 'text-muted'}`}>Email Address</Text>
+              <Text className={`text-[12px] font-extrabold ${preferences.darkMode ? 'text-[#b7aeb9]' : 'text-muted'}`}>Email or Mobile Number</Text>
               <TextInput
                 value={email}
                 onChangeText={(value) => {
@@ -283,7 +310,7 @@ export default function LoginScreen() {
                 }}
                 autoCapitalize="none"
                 keyboardType="email-address"
-                placeholder="Enter email"
+                placeholder="Enter email or mobile number"
                 placeholderTextColor={palette.muted}
                 className={`h-14 rounded-[18px] border px-4 text-[15px] ${fieldErrors.email ? 'border-danger' : preferences.darkMode ? 'border-[#1a1a1a] bg-[#080808] text-white' : 'border-line bg-card text-ink'}`}
               />
@@ -318,7 +345,7 @@ export default function LoginScreen() {
                 onPress={handleEmailLogin}
               >
                 <Text className="text-[15px] font-extrabold text-white">
-                  {isSubmittingEmail ? 'Logging in...' : 'Login with Email'}
+                  {isSubmittingEmail ? 'Logging in...' : 'Login'}
                 </Text>
               </AnimatedPressable>
             </View>
@@ -349,6 +376,15 @@ export default function LoginScreen() {
           </View>
         </KeyboardAwareScroll>
       </ZoomInPage>
+      <AccountPickerModal
+        choice={accountChoice}
+        dark={preferences.darkMode}
+        onCancel={() => setAccountChoice(null)}
+        onLoggedIn={(response) => {
+          setAccountChoice(null);
+          completeLogin(response);
+        }}
+      />
     </SafeAreaView>
   );
 }
