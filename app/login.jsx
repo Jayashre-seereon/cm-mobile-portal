@@ -297,7 +297,7 @@ export default function LoginScreen() {
 
           {isExistingUser && loginMode === 'email' ? (
             <View className="gap-[14px]">
-              <Text className={`text-[12px] font-extrabold ${preferences.darkMode ? 'text-[#b7aeb9]' : 'text-muted'}`}>Email or Mobile Number</Text>
+              <Text className={`text-[12px] font-extrabold ${preferences.darkMode ? 'text-[#b7aeb9]' : 'text-muted'}`}>Email/Password</Text>
               <TextInput
                 value={email}
                 onChangeText={(value) => {
