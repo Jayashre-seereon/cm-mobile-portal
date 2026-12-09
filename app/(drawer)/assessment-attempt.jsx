@@ -31,10 +31,13 @@ import {
   PROFILING_LIKERT_OPTIONS,
   PROFILING_SP_OPTIONS,
   TOTAL_ASSESSMENT_QUESTIONS,
+  APTITUDE_TIME_LIMIT_MINUTES,
   getDomainMeta,
 } from '../../src/features/assessment/data/assessmentConstants';
 
-const APTITUDE_TIME_LIMIT_SECONDS = 30 * 60;
+const APTITUDE_TIME_LIMIT_SECONDS = APTITUDE_TIME_LIMIT_MINUTES * 60;
+// The timer turns red / shows a warning in the last 5 minutes.
+const APTITUDE_WARNING_SECONDS = 5 * 60;
 
 // Aptitude timer start times are persisted so the countdown survives an app restart
 // (localStorage on web, a small JSON file in the document directory on native).
@@ -328,7 +331,7 @@ export default function AssessmentAttemptScreen() {
     const updateTime = () => {
       const remaining = Math.max(0, APTITUDE_TIME_LIMIT_SECONDS - Math.floor((Date.now() - startedAt) / 1000));
       setAptitudeTimeLeft(remaining);
-      // Same as the user portal: the 30-minute aptitude timer is temporarily NOT enforced, so a
+      // Same as the user portal: the aptitude timer is temporarily NOT enforced, so a
       // user can keep answering after it reaches 0 (no lock-out, no "time expired" popup).
     };
 
@@ -912,16 +915,16 @@ export default function AssessmentAttemptScreen() {
           </TouchableOpacity>
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            {/* Aptitude 30-Minute Countdown Timer Pill */}
+            {/* Aptitude Countdown Timer Pill */}
             {isAptitudeActive && aptitudeStarted && (
               <View
                 style={{
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: 4,
-                  backgroundColor: aptitudeExpired || aptitudeTimeLeft <= 300 ? '#fee2e2' : '#ecfeff',
+                  backgroundColor: aptitudeExpired || aptitudeTimeLeft <= APTITUDE_WARNING_SECONDS ? '#fee2e2' : '#ecfeff',
                   borderWidth: 1,
-                  borderColor: aptitudeExpired || aptitudeTimeLeft <= 300 ? '#fca5a5' : '#a5f3fc',
+                  borderColor: aptitudeExpired || aptitudeTimeLeft <= APTITUDE_WARNING_SECONDS ? '#fca5a5' : '#a5f3fc',
                   paddingHorizontal: 8,
                   paddingVertical: 4,
                   borderRadius: 8,
@@ -930,11 +933,11 @@ export default function AssessmentAttemptScreen() {
                 <Ionicons
                   name="time-outline"
                   size={13}
-                  color={aptitudeExpired || aptitudeTimeLeft <= 300 ? '#b91c1c' : '#0891b2'}
+                  color={aptitudeExpired || aptitudeTimeLeft <= APTITUDE_WARNING_SECONDS ? '#b91c1c' : '#0891b2'}
                 />
                 <Text
                   style={{
-                    color: aptitudeExpired || aptitudeTimeLeft <= 300 ? '#b91c1c' : '#0891b2',
+                    color: aptitudeExpired || aptitudeTimeLeft <= APTITUDE_WARNING_SECONDS ? '#b91c1c' : '#0891b2',
                     fontSize: 11,
                     fontFamily: 'Poppins_800ExtraBold',
                     fontWeight: '800',
@@ -1168,17 +1171,17 @@ export default function AssessmentAttemptScreen() {
           </Text>
         </View>
 
-        {/* Dedicated Aptitude 30-Minute Countdown Banner */}
+        {/* Dedicated Aptitude Countdown Banner */}
         {isAptitudeActive && aptitudeStarted && (
           <View
             style={{
-              backgroundColor: aptitudeExpired || aptitudeTimeLeft <= 300
+              backgroundColor: aptitudeExpired || aptitudeTimeLeft <= APTITUDE_WARNING_SECONDS
                 ? (darkMode ? '#3b1212' : '#fef2f2')
                 : (darkMode ? '#082f38' : '#ecfeff'),
               borderRadius: 16,
               padding: 14,
               borderWidth: 1.5,
-              borderColor: aptitudeExpired || aptitudeTimeLeft <= 300 ? '#fca5a5' : '#67e8f9',
+              borderColor: aptitudeExpired || aptitudeTimeLeft <= APTITUDE_WARNING_SECONDS ? '#fca5a5' : '#67e8f9',
               marginBottom: 14,
               flexDirection: 'row',
               alignItems: 'center',
@@ -1192,7 +1195,7 @@ export default function AssessmentAttemptScreen() {
                   width: 38,
                   height: 38,
                   borderRadius: 10,
-                  backgroundColor: aptitudeExpired || aptitudeTimeLeft <= 300 ? '#fee2e2' : '#cffafe',
+                  backgroundColor: aptitudeExpired || aptitudeTimeLeft <= APTITUDE_WARNING_SECONDS ? '#fee2e2' : '#cffafe',
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
@@ -1200,13 +1203,13 @@ export default function AssessmentAttemptScreen() {
                 <Ionicons
                   name={aptitudeExpired ? 'alert-circle' : 'stopwatch-outline'}
                   size={22}
-                  color={aptitudeExpired || aptitudeTimeLeft <= 300 ? '#b91c1c' : '#0891b2'}
+                  color={aptitudeExpired || aptitudeTimeLeft <= APTITUDE_WARNING_SECONDS ? '#b91c1c' : '#0891b2'}
                 />
               </View>
               <View style={{ flex: 1 }}>
                 <Text
                   style={{
-                    color: aptitudeExpired || aptitudeTimeLeft <= 300 ? '#b91c1c' : '#0e7490',
+                    color: aptitudeExpired || aptitudeTimeLeft <= APTITUDE_WARNING_SECONDS ? '#b91c1c' : '#0e7490',
                     fontSize: 12.5,
                     fontFamily: 'Poppins_800ExtraBold',
                     fontWeight: '800',
@@ -1216,9 +1219,9 @@ export default function AssessmentAttemptScreen() {
                     ? 'Aptitude Time Expired'
                     : aptitudeTimeLeft === 0
                     ? 'Suggested Time Is Up'
-                    : aptitudeTimeLeft <= 300
+                    : aptitudeTimeLeft <= APTITUDE_WARNING_SECONDS
                     ? 'Less Than 5 Minutes Suggested Time Left'
-                    : '30-Minute Timed Section'}
+                    : `${APTITUDE_TIME_LIMIT_MINUTES}-Minute Timed Section`}
                 </Text>
                 <Text
                   style={{
@@ -1230,15 +1233,15 @@ export default function AssessmentAttemptScreen() {
                   }}
                 >
                   {aptitudeExpired
-                    ? 'The 30-minute time limit for this section has ended. Responses are locked and auto-saved.'
-                    : 'Aim to finish this section in about 30 minutes. The timer started when you opened this section and is a guide only - you can keep answering after it reaches zero.'}
+                    ? `The ${APTITUDE_TIME_LIMIT_MINUTES}-minute time limit for this section has ended. Responses are locked and auto-saved.`
+                    : `Aim to finish this section in about ${APTITUDE_TIME_LIMIT_MINUTES} minutes. The timer started when you opened this section and is a guide only - you can keep answering after it reaches zero.`}
                 </Text>
               </View>
             </View>
 
             <View
               style={{
-                backgroundColor: aptitudeExpired || aptitudeTimeLeft <= 300 ? '#b91c1c' : '#0891b2',
+                backgroundColor: aptitudeExpired || aptitudeTimeLeft <= APTITUDE_WARNING_SECONDS ? '#b91c1c' : '#0891b2',
                 paddingHorizontal: 12,
                 paddingVertical: 7,
                 borderRadius: 10,
@@ -1761,7 +1764,7 @@ export default function AssessmentAttemptScreen() {
               </Text>
             </View>
             <Text style={{ color: subtextColor, fontSize: 13, lineHeight: 19 }}>
-              The 30-minute time limit for the Aptitude & Cognitive Reasoning section has ended. Your answered questions have been saved automatically.
+              The {APTITUDE_TIME_LIMIT_MINUTES}-minute time limit for the Aptitude & Cognitive Reasoning section has ended. Your answered questions have been saved automatically.
             </Text>
             <TouchableOpacity
               activeOpacity={0.85}
