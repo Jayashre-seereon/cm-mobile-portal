@@ -870,6 +870,10 @@ export default function CareerLibraryScreen() {
             try {
                 const response = await getCareerLibraryNext(type, id);
                 if (isStale()) return;
+                // A newly opened category starts with no subfield / specialization picked (one could
+                // be left from an earlier visit), so the breadcrumb and institute filters use only its path.
+                setSelectedSecondCategory(null);
+                setSelectedSubCategory(null);
                 const data = response ?? {};
                 const nextItems = Array.isArray(data?.data) ? data.data : [];
                 if (data.type === 'secondcategory') {
@@ -913,6 +917,7 @@ export default function CareerLibraryScreen() {
             try {
                 const response = await getCareerLibraryNext(type, id);
                 if (isStale()) return;
+                setSelectedSubCategory(null);
                 const data = response ?? {};
                 const nextItems = Array.isArray(data?.data) ? data.data : [];
                 if (data.type === 'subcategory') {
@@ -984,6 +989,12 @@ export default function CareerLibraryScreen() {
     // Global search / Career Bee: open the stream, category, subfield or specialization that was
     // picked, walking the same steps (and the same preview / lock checks) as tapping through the list.
     const openFromSearch = async () => {
+        // A search opens a new place in the archive: drop the previous pick so the breadcrumb never
+        // shows (or links to) where the user was before. The steps below set what they find.
+        setSelectedStream(null);
+        setSelectedCategory(null);
+        setSelectedSecondCategory(null);
+        setSelectedSubCategory(null);
         const searchedType = String(params.searchType || '').toLowerCase();
         // A career-path hit's id is the career path's own id; its details live under its parent.
         // Without a specialization it used to open nothing ("No details available"), so fall back to
@@ -1545,6 +1556,48 @@ export default function CareerLibraryScreen() {
         }
         return 'Career Archive';
     };
+    // Breadcrumb, as in the user portal: "Career Archive > stream > category > ..." down to the page
+    // shown. Only the steps on the way to this page are listed (a details page opened from a
+    // category has no subfield), and every crumb but the last opens its own page.
+    const getBreadcrumb = () => {
+        if (currentLevel === 'streams') return [];
+        const labelOf = (item) => (item ? getItemTitle(item) : '');
+        const detailPath = currentLevel === 'details' ? detailReturnLevel : null;
+        const crumbs = [
+            { label: 'Career Archive', type: 'root' },
+            { label: selectedStream?.name || selectedStream?.title || '', type: 'stream', item: selectedStream },
+        ];
+        if (currentLevel !== 'categories') {
+            crumbs.push({ label: labelOf(selectedCategory), type: 'category', item: selectedCategory });
+        }
+        if (currentLevel === 'subcategory' || detailPath === 'secondcategory' || detailPath === 'subcategory') {
+            crumbs.push({ label: labelOf(selectedSecondCategory), type: 'second', item: selectedSecondCategory });
+        }
+        if (detailPath === 'subcategory') {
+            crumbs.push({ label: labelOf(selectedSubCategory), type: 'sub', item: selectedSubCategory });
+        }
+        if (currentLevel === 'details') {
+            crumbs.push({ label: labelOf(selectedDetailSource || selectedSubCategory || selectedSecondCategory || selectedCategory) });
+        }
+        const parts = crumbs.filter((crumb) => crumb.label);
+        // The opened item can be the same as its parent (a category with no detail records).
+        for (let i = parts.length - 1; i > 0; i -= 1) {
+            if (parts[i].label === parts[i - 1].label) parts.splice(i, 1);
+        }
+        return parts;
+    };
+    // A crumb opens its page the same way its card does.
+    const openCrumb = (crumb) => {
+        if (loading) return;
+        if (crumb.type === 'root') {
+            setError('');
+            setCurrentLevel('streams');
+            return;
+        }
+        if (crumb.item?.id == null) return;
+        handleClick(crumb.type, crumb.item.id, crumb.item);
+    };
+    const breadcrumb = getBreadcrumb();
     if (searchPending && !showUnlockSheet) {
         return (<Screen scroll={true} animationKey="search-pending">
           <View className="flex-row items-center">
@@ -1557,11 +1610,24 @@ export default function CareerLibraryScreen() {
         </Screen>);
     }
     return (<Screen scroll={true} animationKey={animationKey}>
-      <View className="flex-row items-center">
-        {currentLevel !== 'streams' && (<Pressable onPress={handleBack} className="mr-3 h-10 w-10 items-center justify-center rounded-full">
-            <Ionicons name="chevron-back" size={24} color={preferences.darkMode ? '#ffffff' : palette.text}/>
-          </Pressable>)}
-        <Text className={`text-[18px] font-extrabold ${preferences.darkMode ? 'text-white' : 'text-ink'}`}>{getTitle()}</Text>
+      <View>
+        <View className="flex-row items-center">
+          {currentLevel !== 'streams' && (<Pressable onPress={handleBack} className="mr-3 h-10 w-10 items-center justify-center rounded-full">
+              <Ionicons name="chevron-back" size={24} color={preferences.darkMode ? '#ffffff' : palette.text}/>
+            </Pressable>)}
+          <Text className={`text-[18px] font-extrabold ${preferences.darkMode ? 'text-white' : 'text-ink'}`}>{getTitle()}</Text>
+        </View>
+        {breadcrumb.length > 1 ? (<View className="mt-2 flex-row flex-wrap items-center" style={{ rowGap: 4 }}>
+            {breadcrumb.map((crumb, index) => {
+                const isCurrent = index === breadcrumb.length - 1;
+                return (<View key={`${crumb.type || 'current'}-${index}`} className="flex-row items-center">
+                    {index > 0 ? (<Ionicons name="chevron-forward" size={11} color={preferences.darkMode ? '#b7aeb9' : palette.muted} style={{ marginHorizontal: 4, opacity: 0.6 }}/>) : null}
+                    {isCurrent ? (<Text className={`text-[12px] font-bold ${preferences.darkMode ? 'text-[#f0b0aa]' : 'text-brand'}`}>{crumb.label}</Text>) : (<Pressable onPress={() => openCrumb(crumb)} hitSlop={8} accessibilityRole="link" accessibilityLabel={`Open ${crumb.label}`}>
+                        <Text className={`text-[12px] underline ${preferences.darkMode ? 'text-[#b7aeb9]' : 'text-muted'}`}>{crumb.label}</Text>
+                      </Pressable>)}
+                  </View>);
+            })}
+          </View>) : null}
       </View>
 
       {currentLevel === 'streams' ? (<ScrollView className="flex-1" contentContainerClassName="gap-3 px-5 pb-2" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 72, 88) }} showsVerticalScrollIndicator={false} {...mobileAssistantScrollProps}>
