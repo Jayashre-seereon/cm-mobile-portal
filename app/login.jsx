@@ -14,9 +14,6 @@ import KeyboardAwareScroll from '../src/components/KeyboardAwareScroll';
 import { ZoomInPage } from '../src/page-transition';
 import { useAuthStore } from '../src/store/auth-store';
 import { formatOtpMobile, getPasswordError, isValidEmail, isValidMobileNumber, isValidPassword, mapApiUserToProfile, normalizeMobile } from '../src/utils/auth';
-import { openExternalUrl } from '../src/utils/openExternalUrl';
-
-const POLICY_URL = 'https://thecareermap.in/policy/privacy_policy/42';
 
 // The password login box accepts an email address OR a 10 digit mobile number.
 function isMobileLoginId(value = '') {
@@ -374,15 +371,7 @@ export default function LoginScreen() {
             </AnimatedPressable>
 
             <Text className={`text-center text-[11px] leading-[17px] ${preferences.darkMode ? 'text-[#b7aeb9]' : 'text-muted'}`}>
-              By continuing, you agree to Career Map&apos;s{' '}
-              <Text accessibilityRole="link" className="font-bold text-brand underline" onPress={() => openExternalUrl(POLICY_URL)}>
-                Terms of Service
-              </Text>
-              {' '}and{' '}
-              <Text accessibilityRole="link" className="font-bold text-brand underline" onPress={() => openExternalUrl(POLICY_URL)}>
-                Privacy Policy
-              </Text>
-              .
+              By continuing, you agree to Career Map&apos;s Terms of Service and Privacy Policy.
             </Text>
           </View>
         </KeyboardAwareScroll>
