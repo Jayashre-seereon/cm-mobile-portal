@@ -19,6 +19,7 @@ import {
   getAssessmentAccessStatus,
   getMyAttempts,
   getPublishedAssessments,
+  getResumableAttempt,
   startAssessmentAttempt,
 } from '../../../src/api/psychometricAssessmentApi';
 import {
@@ -42,6 +43,8 @@ export default function AssessmentLandingScreen() {
   const [publishedAssessments, setPublishedAssessments] = useState([]);
   const [myAttempts, setMyAttempts] = useState([]);
   const [latestCompletedAttempt, setLatestCompletedAttempt] = useState(null);
+  // Unfinished test the student can continue (answers, section and aptitude time are kept).
+  const [resumableAttempt, setResumableAttempt] = useState(null);
   const [showRetakeModal, setShowRetakeModal] = useState(false);
   const [showPlanRequiredModal, setShowPlanRequiredModal] = useState(false);
   const [planRequiredMessage, setPlanRequiredMessage] = useState('');
@@ -52,11 +55,16 @@ export default function AssessmentLandingScreen() {
 
   const loadData = useCallback(async () => {
     try {
-      const [accessRes, assessmentsRes, attemptsRes] = await Promise.allSettled([
+      const [accessRes, assessmentsRes, attemptsRes, resumableRes] = await Promise.allSettled([
         getAssessmentAccessStatus(),
         getPublishedAssessments(),
         getMyAttempts(),
+        getResumableAttempt(),
       ]);
+
+      setResumableAttempt(
+        resumableRes.status === 'fulfilled' && resumableRes.value?.attemptId ? resumableRes.value : null
+      );
 
       // Only a response with a boolean `allowed` is a verified access status;
       // anything else is treated as "could not verify".
@@ -82,8 +90,8 @@ export default function AssessmentLandingScreen() {
         attemptsRes.status === 'fulfilled' && Array.isArray(attemptsRes.value)
           ? attemptsRes.value
           : [];
-      // History lists COMPLETED tests only (each has a report). Unfinished attempts are never resumed
-      // (a fresh start creates a new attempt), so they are hidden instead of showing "In Progress / Abandoned".
+      // History lists COMPLETED tests only (each has a report). An unfinished test is shown as
+      // "Resume" in the action card instead (Start continues it rather than creating a new one).
       setMyAttempts(
         attempts.filter((a) => a.status === 'completed' || a.status === 'COMPLETED' || a.isCompleted === true)
       );
@@ -132,8 +140,8 @@ export default function AssessmentLandingScreen() {
     setShowPlanRequiredModal(true);
   }
 
-  // Always starts a FRESH attempt (backend creates a new attempt every time);
-  // unfinished attempts are never resumed.
+  // Starts the test. If an unfinished attempt exists the backend returns it, so the student
+  // continues where they stopped (answers, section and aptitude time are kept).
   async function handleStartTest() {
     if (startingRef.current) return;
     // If accessStatus specifically marks user as blocked:
@@ -219,6 +227,12 @@ export default function AssessmentLandingScreen() {
           ? 'You have already completed your Psychometric Assessment and generated your 32-page Career Compass Report. To retake the assessment and track your new score, please subscribe to an assessment plan.'
           : (accessStatus.message || 'Please purchase a plan to retake the assessment.')
       );
+      return;
+    }
+
+    // An unfinished test exists: Start continues it, so no "fresh attempt" confirmation.
+    if (resumableAttempt) {
+      handleStartTest();
       return;
     }
 
@@ -606,7 +620,7 @@ export default function AssessmentLandingScreen() {
                     textAlign: 'center',
                   }}
                 >
-                  Ready to Discover Your Future?
+                  {resumableAttempt ? 'Continue Your Assessment' : 'Ready to Discover Your Future?'}
                 </Text>
                 <Text
                   style={{
@@ -616,7 +630,11 @@ export default function AssessmentLandingScreen() {
                     textAlign: 'center',
                   }}
                 >
-                  Takes ~{ESTIMATED_DURATION_MINS} mins. Complete it in one sitting.
+                  {resumableAttempt
+                    ? `${Number(resumableAttempt.answeredQuestions) || 0} of ${
+                        Number(resumableAttempt.totalQuestions) || TOTAL_ASSESSMENT_QUESTIONS
+                      } answered. Your answers and aptitude time are saved, so you continue where you stopped.`
+                    : `Takes ~${ESTIMATED_DURATION_MINS} mins. You can pause and resume anytime.`}
                 </Text>
 
                 <TouchableOpacity
@@ -637,7 +655,7 @@ export default function AssessmentLandingScreen() {
                     <ActivityIndicator color="#1e293b" size="small" />
                   ) : (
                     <Text style={{ color: '#1e293b', fontSize: 14, fontFamily: 'Poppins_900Black', fontWeight: '900' }}>
-                      🚀 Start Assessment Now
+                      {resumableAttempt ? '▶ Resume Assessment' : '🚀 Start Assessment Now'}
                     </Text>
                   )}
                 </TouchableOpacity>
@@ -887,7 +905,11 @@ export default function AssessmentLandingScreen() {
                     fontFamily: 'Poppins_800ExtraBold', fontWeight: '800',
                   }}
                 >
-                  {isAllowed ? 'Start New Attempt' : 'Retake Test (Plan Required)'}
+                  {isAllowed
+                    ? resumableAttempt
+                      ? 'Resume Assessment'
+                      : 'Start New Attempt'
+                    : 'Retake Test (Plan Required)'}
                 </Text>
               </TouchableOpacity>
             )}
@@ -987,7 +1009,11 @@ export default function AssessmentLandingScreen() {
                   <ActivityIndicator color="#ffffff" size="small" />
                 ) : (
                   <Text style={{ color: '#ffffff', fontSize: 12, fontFamily: 'Poppins_800ExtraBold', fontWeight: '800' }}>
-                    {isNoActivePlan ? '🔒 Unlock Assessment Plan' : '🚀 Start Your First Assessment'}
+                    {isNoActivePlan
+                      ? '🔒 Unlock Assessment Plan'
+                      : resumableAttempt
+                      ? '▶ Resume Your Assessment'
+                      : '🚀 Start Your First Assessment'}
                   </Text>
                 )}
               </TouchableOpacity>
