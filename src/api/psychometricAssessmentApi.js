@@ -95,6 +95,36 @@ export async function saveBatchAttemptAnswers(attemptId, answers = []) {
 }
 
 /**
+ * 6b. Save Resume Progress (aptitude time spent, current section)
+ * POST /api/psychometric-assessment/assessment/attempt/:attemptId/progress
+ * Payload: { aptitudeSecondsUsed?, lastSectionIndex? }
+ */
+export async function saveAttemptProgress(attemptId, { aptitudeSecondsUsed, lastSectionIndex } = {}) {
+  if (!attemptId) throw new Error("Attempt ID is required");
+  const payload = {
+    ...(Number.isFinite(aptitudeSecondsUsed) ? { aptitudeSecondsUsed: Math.floor(aptitudeSecondsUsed) } : {}),
+    ...(Number.isInteger(lastSectionIndex) ? { lastSectionIndex } : {}),
+  };
+  const response = await api.post(`/psychometric-assessment/assessment/attempt/${attemptId}/progress`, payload);
+  return extractData(response);
+}
+
+/**
+ * 6c. Get the unfinished attempt the user can resume (null if none)
+ * GET /api/psychometric-assessment/assessment/resumable
+ */
+export async function getResumableAttempt() {
+  try {
+    const response = await api.get("/psychometric-assessment/assessment/resumable");
+    const data = extractData(response);
+    return data && data.attemptId ? data : null;
+  } catch (error) {
+    console.warn("getResumableAttempt error:", error?.message);
+    return null;
+  }
+}
+
+/**
  * 7. Submit Attempt
  * POST /api/psychometric-assessment/assessment/attempt/:attemptId/submit
  */

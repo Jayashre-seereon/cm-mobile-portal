@@ -6,7 +6,6 @@ import {
   BackHandler,
   Image,
   Modal,
-  Platform,
   SafeAreaView,
   ScrollView,
   Text,
@@ -17,11 +16,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { File, Paths } from 'expo-file-system';
 import { useAppState } from '../../src/app-state';
 import {
   getAttemptQuestions,
   saveAttemptAnswer,
+  saveAttemptProgress,
   saveBatchAttemptAnswers,
   submitAssessmentAttempt,
 } from '../../src/api/psychometricAssessmentApi';
@@ -39,52 +38,9 @@ const APTITUDE_TIME_LIMIT_SECONDS = APTITUDE_TIME_LIMIT_MINUTES * 60;
 // The timer turns red / shows a warning in the last 5 minutes.
 const APTITUDE_WARNING_SECONDS = 5 * 60;
 
-// Aptitude timer start times are persisted so the countdown survives an app restart
-// (localStorage on web, a small JSON file in the document directory on native).
-const NATIVE_TIMER_FILE = 'careermap-aptitude-timers.json';
-const timerMemoryStore = {};
-
-function readNativeTimers() {
-  try {
-    const file = new File(Paths.document, NATIVE_TIMER_FILE);
-    if (!file.exists) return {};
-    const parsed = JSON.parse(file.textSync() || '{}');
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch (_e) {
-    return {};
-  }
-}
-
-function getTimerStartedAt(key) {
-  try {
-    if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        const val = window.localStorage.getItem(key);
-        if (val) return Number(val);
-      }
-    } else {
-      const val = readNativeTimers()[key];
-      if (val) return Number(val);
-    }
-  } catch (_e) {}
-  return timerMemoryStore[key] || null;
-}
-
-function setTimerStartedAt(key, val) {
-  timerMemoryStore[key] = val;
-  try {
-    if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.setItem(key, String(val));
-      }
-      return;
-    }
-    const timers = { ...readNativeTimers(), [key]: val };
-    const file = new File(Paths.document, NATIVE_TIMER_FILE);
-    if (!file.exists) file.create();
-    file.write(JSON.stringify(timers));
-  } catch (_e) {}
-}
+// Aptitude time spent is kept on the server (per attempt), so a resumed test continues the
+// countdown from where the student stopped, on any device. Saved this often while it runs:
+const APTITUDE_PROGRESS_SAVE_MS = 15 * 1000;
 
 function isAptitudeSection(section, index) {
   const key = String(
@@ -157,10 +113,23 @@ export default function AssessmentAttemptScreen() {
     message: '',
   });
 
-  const [aptitudeTimeLeft, setAptitudeTimeLeft] = useState(APTITUDE_TIME_LIMIT_SECONDS);
+  // Aptitude time already spent (seconds), loaded from the server; it does not count while the
+  // student is out of the test (exited, screen left or app in the background).
+  const [aptitudeUsedSeconds, setAptitudeUsedSeconds] = useState(0);
+  const aptitudeTimeLeft = Math.max(0, APTITUDE_TIME_LIMIT_SECONDS - aptitudeUsedSeconds);
   const [aptitudeExpired, setAptitudeExpired] = useState(false);
   const [aptitudeStarted, setAptitudeStarted] = useState(false);
   const [showAptitudeExpiredModal, setShowAptitudeExpiredModal] = useState(false);
+  const [appActive, setAppActive] = useState(AppState.currentState !== 'background');
+
+  // Committed aptitude time (ms) plus the start of the running stretch (null while paused).
+  const aptitudeBaseMsRef = useRef(0);
+  const aptitudeRunStartRef = useRef(null);
+  const lastSavedAptitudeRef = useRef(0);
+  const currentSectionIndexRef = useRef(0);
+  // The attempt the progress refs above belong to (null until it has loaded or once submitted).
+  const progressAttemptIdRef = useRef(null);
+  const saveProgressRef = useRef(null);
 
   // Answers changed locally but not yet confirmed by the server: { [questionId]: entry }
   const pendingSavesRef = useRef({});
@@ -173,7 +142,6 @@ export default function AssessmentAttemptScreen() {
   // so a completed attempt kept mounted by the drawer never shows editable questions again.
   const needsReloadRef = useRef(false);
   const scrollViewRef = useRef(null);
-  const aptitudeTimerKey = `assessment:${attemptId}:aptitude-started-at`;
 
   const loadTestQuestions = useCallback(async () => {
     const requestId = loadRequestRef.current + 1;
@@ -197,8 +165,14 @@ export default function AssessmentAttemptScreen() {
     setAccessBlockedInfo({ visible: false, reason: '', message: '' });
     setAptitudeStarted(false);
     setAptitudeExpired(false);
-    setAptitudeTimeLeft(APTITUDE_TIME_LIMIT_SECONDS);
     setShowAptitudeExpiredModal(false);
+    // Resume progress belongs to one attempt: no progress saves until this one has loaded.
+    progressAttemptIdRef.current = null;
+    aptitudeRunStartRef.current = null;
+    aptitudeBaseMsRef.current = 0;
+    lastSavedAptitudeRef.current = 0;
+    currentSectionIndexRef.current = 0;
+    setAptitudeUsedSeconds(0);
 
     let redirecting = false;
     try {
@@ -260,6 +234,21 @@ export default function AssessmentAttemptScreen() {
         }
       });
 
+      // Resume: aptitude time already spent and the section the student was on.
+      const usedSeconds = Math.max(0, Math.floor(Number(data?.aptitudeSecondsUsed) || 0));
+      aptitudeBaseMsRef.current = usedSeconds * 1000;
+      aptitudeRunStartRef.current = null;
+      lastSavedAptitudeRef.current = usedSeconds;
+      setAptitudeUsedSeconds(usedSeconds);
+      setAptitudeStarted(usedSeconds > 0);
+
+      const savedIndex = Number(data?.lastSectionIndex);
+      const startIndex =
+        Number.isInteger(savedIndex) && savedIndex >= 0 && savedIndex < loadedSections.length ? savedIndex : 0;
+      currentSectionIndexRef.current = startIndex;
+      setCurrentSectionIndex(startIndex);
+      progressAttemptIdRef.current = attemptId;
+
       setSections(loadedSections);
       setAnswers(initialAnswers);
     } catch (err) {
@@ -316,29 +305,80 @@ export default function AssessmentAttemptScreen() {
 
   const isAptitudeActive = Boolean(activeSection) && isAptitudeSection(activeSection, currentSectionIndex);
 
-  // The aptitude countdown starts the first time the aptitude section is opened (not when the
-  // test loads) and only ticks while this screen is focused and the aptitude section is shown.
-  useEffect(() => {
-    if (loading || !attemptId || !isFocused || !isAptitudeActive) return;
+  // Aptitude time spent so far, in whole seconds (committed + the running stretch).
+  function getAptitudeUsedSeconds() {
+    const runStart = aptitudeRunStartRef.current;
+    const runningMs = runStart ? Math.max(0, Date.now() - runStart) : 0;
+    return Math.floor((aptitudeBaseMsRef.current + runningMs) / 1000);
+  }
 
-    let startedAt = getTimerStartedAt(aptitudeTimerKey);
-    if (!startedAt) {
-      startedAt = Date.now();
-      setTimerStartedAt(aptitudeTimerKey, startedAt);
+  function pauseAptitudeTimer() {
+    const runStart = aptitudeRunStartRef.current;
+    if (!runStart) return;
+    aptitudeBaseMsRef.current += Math.max(0, Date.now() - runStart);
+    aptitudeRunStartRef.current = null;
+  }
+
+  // Saves aptitude time spent (only when it grew) and, if given, the current section.
+  // Best effort: a failed save is retried by the next one; answers are saved separately.
+  async function saveProgress({ sectionIndex } = {}) {
+    const targetAttemptId = progressAttemptIdRef.current;
+    if (!targetAttemptId) return;
+    const payload = {};
+    const used = getAptitudeUsedSeconds();
+    if (used > lastSavedAptitudeRef.current) payload.aptitudeSecondsUsed = used;
+    if (Number.isInteger(sectionIndex)) payload.lastSectionIndex = sectionIndex;
+    if (Object.keys(payload).length === 0) return;
+    try {
+      await saveAttemptProgress(targetAttemptId, payload);
+      if (payload.aptitudeSecondsUsed !== undefined && progressAttemptIdRef.current === targetAttemptId) {
+        lastSavedAptitudeRef.current = Math.max(lastSavedAptitudeRef.current, payload.aptitudeSecondsUsed);
+      }
+    } catch (e) {
+      console.warn('Progress save failed:', e?.message);
     }
-    setAptitudeStarted(true);
+  }
+  saveProgressRef.current = saveProgress;
+
+  // Track foreground/background so the aptitude timer pauses while the app is not in use.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      setAppActive(nextState !== 'background');
+    });
+    return () => subscription.remove();
+  }, []);
+
+  // The aptitude clock starts the first time the aptitude section is opened (not when the test loads).
+  useEffect(() => {
+    if (!loading && isAptitudeActive) setAptitudeStarted(true);
+  }, [loading, isAptitudeActive]);
+
+  // Once started, the aptitude countdown keeps running in every section while the test is open.
+  // It pauses only when the student leaves the test (Exit, another screen, app in the background)
+  // and, when the test is resumed, continues from the time already spent instead of starting again.
+  // Same as the user portal: the timer is a guide only and is NOT enforced (no lock-out at 0).
+  useEffect(() => {
+    if (loading || !attemptId || !isFocused || !aptitudeStarted || !appActive) return;
+
+    aptitudeRunStartRef.current = Date.now();
 
     const updateTime = () => {
-      const remaining = Math.max(0, APTITUDE_TIME_LIMIT_SECONDS - Math.floor((Date.now() - startedAt) / 1000));
-      setAptitudeTimeLeft(remaining);
-      // Same as the user portal: the aptitude timer is temporarily NOT enforced, so a
-      // user can keep answering after it reaches 0 (no lock-out, no "time expired" popup).
+      // While this effect is active the clock must be running: if a reload of the saved time
+      // cleared the running stretch, start it again from now (never freeze the countdown).
+      if (!aptitudeRunStartRef.current) aptitudeRunStartRef.current = Date.now();
+      setAptitudeUsedSeconds(getAptitudeUsedSeconds());
     };
-
     updateTime();
     const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
-  }, [aptitudeTimerKey, loading, attemptId, isFocused, isAptitudeActive]);
+    const saver = setInterval(() => saveProgressRef.current?.(), APTITUDE_PROGRESS_SAVE_MS);
+    return () => {
+      clearInterval(interval);
+      clearInterval(saver);
+      pauseAptitudeTimer();
+      setAptitudeUsedSeconds(getAptitudeUsedSeconds());
+      saveProgressRef.current?.();
+    };
+  }, [loading, attemptId, isFocused, aptitudeStarted, appActive]);
 
   // Overall statistics
   const totalQuestionsCount = useMemo(() => {
@@ -499,6 +539,10 @@ export default function AssessmentAttemptScreen() {
 
     syncAllAnswers(answers);
 
+    // Remember the section so a resumed test opens here.
+    currentSectionIndexRef.current = newIndex;
+    saveProgress({ sectionIndex: newIndex });
+
     setCurrentSectionIndex(newIndex);
     scrollViewRef.current?.scrollTo({ y: 0, animated: true });
   }
@@ -579,6 +623,8 @@ export default function AssessmentAttemptScreen() {
       await new Promise((r) => setTimeout(r, 500));
 
       setSubmitStepText('Calculating Career Clusters & Readiness Score...');
+      // No progress saves once the attempt is being submitted (restored below if it fails).
+      progressAttemptIdRef.current = null;
       const result = await submitAssessmentAttempt(attemptId);
       if (!result) {
         throw new Error('The server did not return your assessment result. Please try again.');
@@ -593,6 +639,7 @@ export default function AssessmentAttemptScreen() {
         params: { attemptId: String(attemptId) },
       });
     } catch (err) {
+      if (attemptId) progressAttemptIdRef.current = attemptId;
       console.warn('Submit test failed:', err?.message);
       // Stay on the test with all answers kept; only a successful submit navigates to the report.
       Alert.alert(
@@ -619,29 +666,14 @@ export default function AssessmentAttemptScreen() {
     }
   }
 
-  // Attempts cannot be resumed, so confirm before leaving once anything has been answered.
+  // Progress is saved on the server, so the test can be resumed later from the Assessment tab.
+  // Nothing is lost on exit, so leave straight away (no confirmation popup), like the user portal.
   function handleExit() {
     if (submittingRef.current) return;
-    if (loading || loadError || accessBlockedInfo.visible || totalAnsweredCount === 0) {
-      leaveAssessment();
-      return;
-    }
-    Alert.alert(
-      'Exit assessment?',
-      'Your progress in this attempt cannot be resumed. If you exit now you will have to start a new attempt from question 1. Exit anyway?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Exit',
-          style: 'destructive',
-          onPress: () => {
-            // Best-effort final save; the attempt cannot be resumed so do not block leaving on it.
-            syncAllAnswers(answers);
-            leaveAssessment();
-          },
-        },
-      ]
-    );
+    // Final save in the background (answers, section and aptitude time).
+    syncAllAnswers(answers);
+    saveProgress({ sectionIndex: currentSectionIndexRef.current });
+    leaveAssessment();
   }
   const handleExitRef = useRef(handleExit);
   handleExitRef.current = handleExit;
@@ -915,8 +947,8 @@ export default function AssessmentAttemptScreen() {
           </TouchableOpacity>
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            {/* Aptitude Countdown Timer Pill */}
-            {isAptitudeActive && aptitudeStarted && (
+            {/* Aptitude Countdown Timer Pill: shown in every section once started (it keeps running) */}
+            {aptitudeStarted && (
               <View
                 style={{
                   flexDirection: 'row',
@@ -943,6 +975,7 @@ export default function AssessmentAttemptScreen() {
                     fontWeight: '800',
                   }}
                 >
+                  {isAptitudeActive ? '' : 'Aptitude '}
                   {aptitudeExpired ? 'Time expired' : aptitudeTimerLabel}
                 </Text>
               </View>
@@ -1234,7 +1267,7 @@ export default function AssessmentAttemptScreen() {
                 >
                   {aptitudeExpired
                     ? `The ${APTITUDE_TIME_LIMIT_MINUTES}-minute time limit for this section has ended. Responses are locked and auto-saved.`
-                    : `Aim to finish this section in about ${APTITUDE_TIME_LIMIT_MINUTES} minutes. The timer started when you opened this section and is a guide only - you can keep answering after it reaches zero.`}
+                    : `Aim to finish this section in about ${APTITUDE_TIME_LIMIT_MINUTES} minutes. The timer started when you first opened this section and keeps running while you are in the test. If you exit, it pauses and continues from where you stopped when you resume. It is a guide only - you can keep answering after it reaches zero.`}
                 </Text>
               </View>
             </View>
