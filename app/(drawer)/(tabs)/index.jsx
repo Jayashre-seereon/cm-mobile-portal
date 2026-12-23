@@ -1037,24 +1037,29 @@ export default function HomeScreen() {
               Please complete your profile to continue.
             </Text>
           </View>
-          <View className="mt-5 flex-row justify-between">
+          {/* AnimatedPressable wraps its button in an animated container: the width share must go on
+              that container (style), not on the button (className), or the buttons collapse and
+              their labels disappear. */}
+          <View className="mt-5 flex-row gap-3">
             <AnimatedPressable
-              className={`flex-1 items-center rounded-[16px] border px-4 py-3 mr-2 ${preferences.darkMode
+              style={{ flex: 1 }}
+              className={`items-center justify-center rounded-[16px] border px-3 py-3 ${preferences.darkMode
                   ? 'border-[#2b2b2b] bg-[#1a1a1a]'
                   : 'border-line bg-[#f5f1ee]'
                 }`}
               onPress={dismissProfilePrompt}
             >
-              <Text className={`text-[14px] font-extrabold ${preferences.darkMode ? 'text-white' : 'text-ink'}`}>
+              <Text numberOfLines={1} className={`text-[14px] font-extrabold ${preferences.darkMode ? 'text-white' : 'text-ink'}`}>
                 Later
               </Text>
             </AnimatedPressable>
 
             <AnimatedPressable
-              className="flex-1 items-center rounded-[16px] bg-brand px-4 py-3 ml-2"
+              style={{ flex: 1.5 }}
+              className="items-center justify-center rounded-[16px] border border-transparent bg-brand px-3 py-3"
               onPress={handleCompleteProfile}
             >
-              <Text className="text-[14px] font-extrabold text-white">
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} className="text-[14px] font-extrabold text-white">
                 Complete Profile
               </Text>
             </AnimatedPressable>
