@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, DeviceEventEmitter, Easing, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, BackHandler, DeviceEventEmitter, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { askChatbot, flowChatbot, getChatbotConfig } from './api/chatbotApi';
 import { useAppState } from './app-state';
@@ -229,6 +229,7 @@ export function CareerBeeAssistant({ hidden = false }) {
     const insets = useSafeAreaInsets();
     const { width } = useWindowDimensions();
     const [open, setOpen] = useState(false);
+    const [keyboardVisible, setKeyboardVisible] = useState(false);
     const [scrollHidden, setScrollHidden] = useState(false);
     const [draft, setDraft] = useState('');
     const [messages, setMessages] = useState([welcomeMessage(DEFAULT_GREETING)]);
@@ -241,6 +242,7 @@ export function CareerBeeAssistant({ hidden = false }) {
     const [freeKeys, setFreeKeys] = useState({});
     const configRequestedRef = useRef(false);
     const scrollRef = useRef(null);
+    const inputRef = useRef(null);
     const sessionKey = useAuthStore((state) => (state.hasAuthenticatedSession ? String(state.user?.id ?? state.user?.email ?? 'user') : 'guest'));
     const bubbleScale = useRef(new Animated.Value(1)).current;
    
@@ -342,6 +344,7 @@ export function CareerBeeAssistant({ hidden = false }) {
     };
 
     const closeSheet = () => {
+        Keyboard.dismiss();
         Animated.parallel([
             Animated.timing(overlayOpacity, {
                 toValue: 0,
@@ -361,6 +364,44 @@ export function CareerBeeAssistant({ hidden = false }) {
             }
         });
     };
+
+    // Android back closes the chat. Without this it reached the navigator underneath, which left the
+    // current screen (from Home: back to the login options, as if the user had been logged out).
+    const closeSheetRef = useRef(closeSheet);
+    useEffect(() => {
+        closeSheetRef.current = closeSheet;
+    });
+    useEffect(() => {
+        if (Platform.OS !== 'android' || !open || hidden) {
+            return undefined;
+        }
+        const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+            closeSheetRef.current();
+            return true;
+        });
+        return () => subscription.remove();
+    }, [open, hidden]);
+
+    useEffect(() => {
+        if (!open) {
+            setKeyboardVisible(false);
+            return undefined;
+        }
+        let scrollTimer;
+        const showSub = Keyboard.addListener('keyboardDidShow', () => {
+            setKeyboardVisible(true);
+            // Typing a question: keep the newest message in view above the keyboard.
+            if (inputRef.current?.isFocused()) {
+                scrollTimer = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+            }
+        });
+        const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+        return () => {
+            clearTimeout(scrollTimer);
+            showSub.remove();
+            hideSub.remove();
+        };
+    }, [open]);
 
     // Tracks the account the open conversation belongs to, so a reply that
     // arrives after logout / account switch is dropped instead of shown to the next user.
@@ -601,11 +642,14 @@ export function CareerBeeAssistant({ hidden = false }) {
                 <View {...rootOverlayProps}>
                     <Animated.View {...openOverlayProps}>
                         <Pressable onPress={closeSheet} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.3)' }} />
-                        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
+                        {/* Android is edge-to-edge, so the window no longer shrinks for the keyboard: the sheet has to
+                            move up itself. Enabled only while the keyboard is up, because Android's hide event
+                            would otherwise leave some padding behind. */}
+                        <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === 'ios' || keyboardVisible} style={{ flex: 1, justifyContent: 'flex-end' }}>
                             <Animated.View
                                 style={{
                                     marginHorizontal: 18,
-                                    marginBottom: Math.max(insets.bottom + 14, 20),
+                                    marginBottom: keyboardVisible ? 10 : Math.max(insets.bottom + 14, 20),
                                     borderRadius: 28,
                                     backgroundColor: themed.sheet,
                                     borderWidth: 1,
@@ -781,6 +825,7 @@ export function CareerBeeAssistant({ hidden = false }) {
                                 <View style={{ paddingHorizontal: 16, paddingBottom: 16, paddingTop: 4, backgroundColor: themed.sheet }}>
                                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: themed.inputBg, borderRadius: 22, paddingLeft: 14, paddingRight: 8, paddingVertical: 6 }}>
                                         <TextInput
+                                            ref={inputRef}
                                             value={draft}
                                             onChangeText={setDraft}
                                             placeholder="Choose an option or type your question..."

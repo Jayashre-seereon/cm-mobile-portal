@@ -60,7 +60,8 @@ function RootNavigator() {
         <Stack.Screen name="reset-password"/>
         <Stack.Screen name="checkout"/>
         <Stack.Screen name="payment-success"/>
-        <Stack.Screen name="(drawer)"/>
+        {/* No swipe back (iOS) from the logged-in app to the login screens under it. */}
+        <Stack.Screen name="(drawer)" options={{ gestureEnabled: false }}/>
       </Stack>
       <CareerBeeAssistant hidden={!showAssistant}/>
     </>);
