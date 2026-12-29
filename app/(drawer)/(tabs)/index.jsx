@@ -1,14 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from '@react-navigation/native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, BackHandler, Image, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import api from '../../../src/api/axios';
 import { createMentorReview } from '../../../src/api/mentorApi';
 import { checkModuleAccess, getModules } from '../../../src/api/moduleAccessApi';
 import { useAppState } from '../../../src/app-state';
 import { formatIstDate, getDeadlineStatus, isComingSoonDeadline } from '../../../src/utils/deadlineStatus';
 import { featuredInstitutes, featuredScholarships, moduleCards, palette } from '../../../src/careermap-data';
+import { usePageBack } from '../../../src/back-navigation';
 import { AnimatedPressable, Pill, Screen, SectionHeader, UnlockBottomSheet } from '../../../src/careermap-ui';
 import { useAuthStore } from '../../../src/store/auth-store';
 import { openSubscriptionPrompt } from '../../../src/subscription-flow';
@@ -501,16 +501,6 @@ export default function HomeScreen() {
       setShowProfilePrompt(false);
     }
   }, [profileIncomplete, profilePromptDismissed]);
-  // Home is the last step back: leave the app, as Android apps do. After a login the login options
-  // screen is still under Home, so back used to open it and looked like a logout.
-  useFocusEffect(useCallback(() => {
-    if (Platform.OS !== 'android') return undefined;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      BackHandler.exitApp();
-      return true;
-    });
-    return () => subscription.remove();
-  }, []));
   const handleCompleteProfile = () => {
     setShowProfilePrompt(false);
     requestProfileEdit();
@@ -697,6 +687,7 @@ export default function HomeScreen() {
     setCompletedPersonality(false);
     setCurrentQuestion(0);
   };
+  usePageBack(showPersonalityTest ? resetPersonality : null);
   if (showPersonalityTest && !completedPersonality) {
     const current = personalityQuestions[currentQuestion];
     return (<Screen>

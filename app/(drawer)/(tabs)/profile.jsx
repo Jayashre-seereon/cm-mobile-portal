@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { useAppState } from '../../../src/app-state';
 import { getApiErrorMessage, getProfileUpdatePayload, getUserDashboard, signOutOnServer, updateUserProfile } from '../../../src/api/authApi';
+import { usePageBack } from '../../../src/back-navigation';
 import { palette } from '../../../src/careermap-data';
 import { AnimatedPressable, Pill, Screen } from '../../../src/careermap-ui';
 import { StaggerFadeUpItem } from '../../../src/page-transition';
@@ -291,6 +292,7 @@ export default function ProfileScreen() {
         }
         return null;
     };
+    usePageBack(editMode ? () => setEditMode(false) : null);
     if (editMode) {
         return (<Screen>
         <View className="flex-row items-center gap-3">

@@ -14,6 +14,7 @@ import {
   Poppins_900Black,
 } from '@expo-google-fonts/poppins';
 import { AppStateProvider, useAppState } from '../src/app-state';
+import { BackNavigation } from '../src/back-navigation';
 import { CareerBeeAssistant } from '../src/career-bee-assistant';
 function UpdateAutoApply() {
     const { isUpdatePending } = Updates.useUpdates();
@@ -46,6 +47,7 @@ function RootNavigator() {
 
     return (<>
       {Platform.OS !== 'web' ? <UpdateAutoApply /> : null}
+      <BackNavigation />
       <StatusBar style={preferences.darkMode ? 'light' : 'dark'}/>
       <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
         <Stack.Screen name="index"/>
@@ -59,7 +61,7 @@ function RootNavigator() {
         <Stack.Screen name="forgot-password"/>
         <Stack.Screen name="reset-password"/>
         <Stack.Screen name="checkout"/>
-        <Stack.Screen name="payment-success"/>
+        <Stack.Screen name="payment-success" options={{ gestureEnabled: false }}/>
         {/* No swipe back (iOS) from the logged-in app to the login screens under it. */}
         <Stack.Screen name="(drawer)" options={{ gestureEnabled: false }}/>
       </Stack>

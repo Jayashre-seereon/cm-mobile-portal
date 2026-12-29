@@ -1,15 +1,16 @@
-import { useEffect } from 'react';
+import { useCallback } from 'react';
 import { ActivityIndicator, SafeAreaView, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useAppState } from '../../src/app-state';
 import { palette } from '../../src/careermap-data';
 
 export default function PsychometricTestScreen() {
   const { preferences } = useAppState();
 
-  useEffect(() => {
+  // On every visit: the page stays mounted, so a mount-only effect left the second visit loading forever.
+  useFocusEffect(useCallback(() => {
     router.replace('/(drawer)/(tabs)/assessment');
-  }, []);
+  }, []));
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: preferences.darkMode ? '#070709' : palette.background }}>

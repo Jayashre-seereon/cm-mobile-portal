@@ -1,13 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import RenderHTML from 'react-native-render-html';import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getCareerLibraryCategoriesByStream, getCareerLibraryDetails, getCareerLibraryNext, getCareerLibraryStreams, startCareerLibraryPreview } from '../../../src/api/careerLibraryApi';
 import { getCareerLibraryInstitutions, getInstituteFilters } from '../../../src/api/instituteApi';
 import { checkModuleAccess, getModules } from '../../../src/api/moduleAccessApi';
 import { useAppState } from '../../../src/app-state';
+import { goBack, usePageBack } from '../../../src/back-navigation';
+import { isReturningTo, wasOpenedDirectly } from '../../../src/navigation-history';
 import { Screen, UnlockBottomSheet, mobileAssistantScrollProps } from '../../../src/careermap-ui';
 import { palette } from '../../../src/careermap-data';
 import { StaggerFadeUpItem } from '../../../src/page-transition';
@@ -716,6 +718,8 @@ export default function CareerLibraryScreen() {
     };
 }, [resolvedModuleId]);
     useFocusEffect(useCallback(() => {
+        // Coming back from another page: stay where the user was.
+        if (isReturningTo('/(drawer)/(tabs)/library')) return;
         if (typeof params.level !== 'string' || !['streams', 'categories', 'secondcategory', 'subcategory', 'details'].includes(params.level)) {
             resetToStreams();
         }
@@ -1177,17 +1181,23 @@ export default function CareerLibraryScreen() {
         const fallback = setTimeout(() => setSearchDoneKey(pendingSearchKey), 15000);
         return () => clearTimeout(fallback);
     }, [searchPending, pendingSearchKey]);
-    const searchActive = useSearchDeepLink(params.searchKey, moduleAccessReady && !loading, () => {
+    useSearchDeepLink(params.searchKey, moduleAccessReady && !loading, () => {
         const key = pendingSearchKey;
         openFromSearch()
             .catch(() => {})
             .finally(() => setSearchDoneKey(key));
     });
+    // The level a search result opened on. Deeper levels still go back one step at a time.
+    const landedLevelRef = useRef(null);
+    useEffect(() => {
+        if (searchDoneKey) landedLevelRef.current = currentLevel;
+        // Only when the search finishes, not on later level changes.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchDoneKey]);
     const handleBack = () => {
-        // Only while the page the search opened is still in use: the tab keeps its route params, so a
-        // later visit would otherwise jump out of the archive instead of going one step back.
-        if (params.fromGlobalSearch === '1' && searchActive && router.canGoBack()) {
-            router.back();
+        // On the page a search opened: back to where the user searched from.
+        if (wasOpenedDirectly() && !searchPending && currentLevel === landedLevelRef.current) {
+            goBack();
             return;
         }
         // Drop a page that is still loading, or its answer would pull the user forward again.
@@ -1210,21 +1220,8 @@ export default function CareerLibraryScreen() {
             setCurrentLevel('streams');
         }
     };
-    // Android back does the same as the arrow on the page: one step up (details > list > stream).
-    // Only the first archive page lets it through, which goes to Home.
-    const hardwareBackRef = useRef(null);
-    useEffect(() => {
-        hardwareBackRef.current = currentLevel === 'streams' ? null : handleBack;
-    });
-    useFocusEffect(useCallback(() => {
-        if (Platform.OS !== 'android') return undefined;
-        const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-            if (!hardwareBackRef.current) return false;
-            hardwareBackRef.current();
-            return true;
-        });
-        return () => subscription.remove();
-    }, []));
+    // The phone's back button does the same as the arrow on the page: one step up (details > list > stream).
+    usePageBack(currentLevel === 'streams' || searchPending ? null : handleBack);
     const renderStreamGrid = (items) => (<View className="flex-row flex-wrap gap-3">
       {items.map((item, index) => (<StaggerFadeUpItem key={`stream-${item?.id ?? index}`} index={index} style={{ width: '48%', flexGrow: 0, flexShrink: 0 }}>
           <Pressable onPress={() => {

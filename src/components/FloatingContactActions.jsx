@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Alert, Linking, Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { usePathname } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Alert, Linking, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppState } from '../app-state';
 import { palette } from '../careermap-data';
@@ -7,12 +8,26 @@ import api from '../api/axios';
 
 const CONTACT_PHONE = '+919776808179';
 
+const styles = StyleSheet.create({
+  container: { position: 'absolute', right: 0, top: '43%', height: 158, zIndex: 1000, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  actions: { gap: 10 },
+  action: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', elevation: 5 },
+  toggle: { width: 26, height: 48, borderTopLeftRadius: 14, borderBottomLeftRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primary, elevation: 5 },
+});
+
 export default function FloatingContactActions() {
   const { preferences } = useAppState();
+  const pathname = usePathname();
+  // Only the small arrow shows until it is tapped, so the buttons don't cover the page.
+  const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState(false);
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
   const dark = preferences.darkMode;
+
+  useEffect(() => {
+    setExpanded(false);
+  }, [pathname]);
 
   const submitMessage = async () => {
     const message = messageText.trim();
@@ -31,10 +46,28 @@ export default function FloatingContactActions() {
   };
 
   return <>
-    <View pointerEvents="box-none" style={{ position: 'absolute', right: 10, top: '43%', zIndex: 1000, gap: 10 }}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Call CareerMap" onPress={() => Linking.openURL(`tel:${CONTACT_PHONE}`)} style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primary, elevation: 5 }}><Ionicons name="call" size={21} color="#fff" /></Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="WhatsApp CareerMap" onPress={() => Linking.openURL(`https://wa.me/${CONTACT_PHONE.replace(/\D/g, '')}`)} style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: '#25D366', elevation: 5 }}><Ionicons name="logo-whatsapp" size={25} color="#fff" /></Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="Send a message" onPress={() => setOpen(true)} style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: dark ? '#171717' : '#fff', borderWidth: 1, borderColor: '#eadbd7', elevation: 5 }}><Ionicons name="chatbubble-ellipses" size={21} color={palette.primary} /></Pressable>
+    <View pointerEvents="box-none" style={styles.container}>
+      {expanded ? (<View style={styles.actions}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Call CareerMap" onPress={() => { setExpanded(false); void Linking.openURL(`tel:${CONTACT_PHONE}`); }} style={[styles.action, { backgroundColor: palette.primary }]}>
+          <Ionicons name="call" size={21} color={'#fff'} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="WhatsApp CareerMap" onPress={() => { setExpanded(false); void Linking.openURL(`https://wa.me/${CONTACT_PHONE.replace(/\D/g, '')}`); }} style={[styles.action, { backgroundColor: '#25D366' }]}>
+          <Ionicons name="logo-whatsapp" size={25} color={'#fff'} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Send a message" onPress={() => { setExpanded(false); setOpen(true); }} style={[styles.action, { backgroundColor: dark ? '#171717' : '#fff', borderWidth: 1, borderColor: '#eadbd7' }]}>
+          <Ionicons name="chatbubble-ellipses" size={21} color={palette.primary} />
+        </Pressable>
+      </View>) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={expanded ? 'Hide contact options' : 'Show contact options'}
+        accessibilityState={{ expanded }}
+        hitSlop={{ top: 8, bottom: 8, left: 12 }}
+        onPress={() => setExpanded((value) => !value)}
+        style={styles.toggle}
+      >
+        <Ionicons name={expanded ? 'chevron-forward' : 'chevron-back'} size={20} color="#fff" />
+      </Pressable>
     </View>
     <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
       <View style={{ flex: 1, justifyContent: 'center', padding: 22, backgroundColor: 'rgba(0,0,0,0.5)' }}>

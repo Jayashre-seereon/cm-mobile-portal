@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, Platform, ScrollView, Text, View,useWindowDim
 import { useAppState } from '../../src/app-state';
 import { confirmSubscriptionPayment, createOrder, getPlans } from '../../src/api/planApi';
 import { getAssessmentAccessStatus } from '../../src/api/psychometricAssessmentApi';
+import { replacePage } from '../../src/back-navigation';
 import { palette, subscriptions as fallbackSubscriptions } from '../../src/careermap-data';
 import { AnimatedPressable, Pill, Screen, SectionHeader } from '../../src/careermap-ui';
 import { openRazorpayCheckout } from '../../src/utils/razorpay';
@@ -168,7 +169,7 @@ export default function SubscriptionScreen() {
         };
     }, [loadPlans]);
     const goToPaymentSuccess = (plan, backendPlanId, orderId, paymentId) => {
-        router.replace({
+        replacePage({
             pathname: '/payment-success',
             params: {
                 planId: plan.id,

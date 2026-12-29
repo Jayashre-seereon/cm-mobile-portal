@@ -5,6 +5,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, ScrollView, Text, View, TextInput, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppState } from '../../src/app-state';
+import { replacePage } from '../../src/back-navigation';
 import { palette } from '../../src/careermap-data';
 import { getEntranceExams ,getCategories} from '../../src/api/entranceExamApi';
 import { checkModuleAccess, getModules } from '../../src/api/moduleAccessApi';
@@ -284,7 +285,7 @@ const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
                 setShowUnlockSheet(true);
                 return;
             }
-            router.replace({
+            replacePage({
                 pathname: '/(drawer)/entrance-exam-detail',
                 params: { examId, fromGlobalSearch: '1' },
             });

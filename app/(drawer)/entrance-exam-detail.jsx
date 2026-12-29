@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
 import RenderHTML from 'react-native-render-html';
 import { useAppState } from '../../src/app-state';
+import { goBack } from '../../src/back-navigation';
 import { palette } from '../../src/careermap-data';
 import { getEntranceExamById } from '../../src/api/entranceExamApi';
 import { checkModuleAccess, getModules } from '../../src/api/moduleAccessApi';
@@ -148,7 +149,7 @@ export default function EntranceExamDetailScreen() {
         };
     }, [id, moduleIdParam, cacheOwner, reloadKey]);
 
-    const goBackToList = () => (router.canGoBack() ? router.back() : router.replace('/(drawer)/entrance-exam'));
+    const goBackToList = () => goBack('/(drawer)/entrance-exam');
 
     if (access === 'locked') {
         return (
@@ -204,7 +205,7 @@ export default function EntranceExamDetailScreen() {
         <Screen contentContainerClassName="gap-[18px] px-5 py-5 pb-8">
             <View className="mb-7 flex-row items-center gap-3">
                 <AnimatedPressable
-                    onPress={() => (router.canGoBack() ? router.back() : router.push('/(drawer)/entrance-exam'))}
+                    onPress={goBackToList}
                     className={`h-10 w-10 items-center justify-center rounded-full ${preferences.darkMode ? 'bg-[#111111]' : 'bg-white'}`}
                     style={{
                         shadowColor: '#967c75',

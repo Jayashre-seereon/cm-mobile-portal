@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   AppState,
-  BackHandler,
   Image,
   Modal,
   SafeAreaView,
@@ -13,10 +12,11 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAppState } from '../../src/app-state';
+import { goBack, replacePage, usePageBack } from '../../src/back-navigation';
 import {
   getAttemptQuestions,
   saveAttemptAnswer,
@@ -191,7 +191,7 @@ export default function AssessmentAttemptScreen() {
         // A finished attempt must never be editable again: open its report instead.
         redirecting = true;
         needsReloadRef.current = true;
-        router.replace({
+        replacePage({
           pathname: '/(drawer)/assessment-report',
           params: { attemptId: String(attemptId) },
         });
@@ -634,7 +634,7 @@ export default function AssessmentAttemptScreen() {
       await new Promise((r) => setTimeout(r, 500));
 
       needsReloadRef.current = true;
-      router.replace({
+      replacePage({
         pathname: '/(drawer)/assessment-report',
         params: { attemptId: String(attemptId) },
       });
@@ -659,11 +659,7 @@ export default function AssessmentAttemptScreen() {
   handleSubmitRef.current = handleSubmitTest;
 
   function leaveAssessment() {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/(drawer)/(tabs)/assessment');
-    }
+    goBack('/(drawer)/(tabs)/assessment');
   }
 
   // Progress is saved on the server, so the test can be resumed later from the Assessment tab.
@@ -675,19 +671,8 @@ export default function AssessmentAttemptScreen() {
     saveProgress({ sectionIndex: currentSectionIndexRef.current });
     leaveAssessment();
   }
-  const handleExitRef = useRef(handleExit);
-  handleExitRef.current = handleExit;
-
-  // Android hardware back / back gesture goes through the same confirmation as the Exit button.
-  useFocusEffect(
-    useCallback(() => {
-      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        handleExitRef.current?.();
-        return true;
-      });
-      return () => subscription.remove();
-    }, [])
-  );
+  // The phone's back button does the same as the Exit button.
+  usePageBack(handleExit);
 
   const cardBg = darkMode ? '#121214' : '#ffffff';
   const borderColor = darkMode ? '#222226' : '#e8dfda';
@@ -757,7 +742,7 @@ export default function AssessmentAttemptScreen() {
 
             <TouchableOpacity
               activeOpacity={0.7}
-              onPress={() => router.replace('/(drawer)/(tabs)/assessment')}
+              onPress={leaveAssessment}
               style={{
                 backgroundColor: darkMode ? '#1c1c20' : '#f1f5f9',
                 borderRadius: 14,
@@ -826,12 +811,12 @@ export default function AssessmentAttemptScreen() {
               activeOpacity={0.85}
               onPress={() => {
                 if (accessBlockedInfo.reason === 'ALREADY_COMPLETED') {
-                  router.replace({
+                  replacePage({
                     pathname: '/(drawer)/assessment-report',
                     params: { attemptId: String(attemptId) },
                   });
                 } else {
-                  router.replace({
+                  replacePage({
                     pathname: '/(drawer)/subscription',
                     params: { returnTo: '/(drawer)/(tabs)/assessment' },
                   });
@@ -851,7 +836,7 @@ export default function AssessmentAttemptScreen() {
 
             <TouchableOpacity
               activeOpacity={0.7}
-              onPress={() => router.replace('/(drawer)/(tabs)/assessment')}
+              onPress={leaveAssessment}
               style={{
                 backgroundColor: darkMode ? '#1c1c20' : '#f1f5f9',
                 borderRadius: 14,
