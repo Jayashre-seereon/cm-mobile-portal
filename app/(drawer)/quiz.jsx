@@ -1,9 +1,11 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Alert, ActivityIndicator, Text, View } from 'react-native';
 import { useAppState } from '../../src/app-state';
 import { getQuizAttemptResult, getQuizById, getQuizzes, submitQuiz } from '../../src/api/quizApi';
+import { leaveIfOpenedDirectly, usePageBack } from '../../src/back-navigation';
+import { stayOnPage } from '../../src/navigation-history';
 import { palette } from '../../src/careermap-data';
 import { AnimatedPressable, Screen, SectionHeader } from '../../src/careermap-ui';
 import { useSearchDeepLink } from '../../src/utils/searchNavigation';
@@ -136,13 +138,28 @@ export default function QuizScreen() {
     submittingRef.current = false;
   }
 
-  function handleQuizBack() {
-    if (params.fromGlobalSearch === '1' && router.canGoBack()) {
-      router.back();
-      return;
-    }
+  function showQuizList() {
+    stayOnPage();
     resetQuizFlow();
   }
+
+  function handleQuizBack() {
+    leaveIfOpenedDirectly();
+    resetQuizFlow();
+  }
+
+  // Phone back button: previous question, then the quiz list, like the buttons on the page.
+  function handlePhoneBack() {
+    if (isSubmitting) {
+      return;
+    }
+    if (selectedQuestion && !quizResult) {
+      handlePreviousQuestion();
+      return;
+    }
+    handleQuizBack();
+  }
+  usePageBack(selectedQuiz ? handlePhoneBack : null);
 
   function handleSelectAnswer(optionId) {
     setAnswers((current) => {
@@ -252,7 +269,7 @@ export default function QuizScreen() {
             >
               <Text className="text-[14px] font-extrabold text-white">Unlock Quiz</Text>
             </AnimatedPressable>
-            <AnimatedPressable className="px-4 py-2" onPress={resetQuizFlow}>
+            <AnimatedPressable className="px-4 py-2" onPress={showQuizList}>
               <Text className="text-[14px] font-bold text-brand">Back to quizzes</Text>
             </AnimatedPressable>
           </View>
@@ -300,7 +317,7 @@ export default function QuizScreen() {
           <View className="mt-4 flex-row gap-3">
             <AnimatedPressable
               className={`flex-1 items-center rounded-[16px] border px-4 py-4 ${preferences.darkMode ? 'border-[#1f1f1f] bg-[#101013]' : 'border-[#dfd2cc] bg-white'}`}
-              onPress={resetQuizFlow}
+              onPress={showQuizList}
             >
               <Text className={`text-[14px] font-extrabold ${preferences.darkMode ? 'text-white' : 'text-ink'}`}>Try Another Quiz</Text>
             </AnimatedPressable>
@@ -485,6 +502,7 @@ export default function QuizScreen() {
             <AnimatedPressable
               key={quiz.id}
               onPress={() => {
+                stayOnPage();
                 setSelectedQuizId(quiz.id);
                 setSelectedQuiz(quiz);
                 setCurrentQuestion(0);

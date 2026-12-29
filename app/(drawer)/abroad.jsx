@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import TableRenderer, { tableModel } from '@native-html/table-plugin';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import RenderHTML from 'react-native-render-html';
@@ -9,6 +9,8 @@ import WebView from 'react-native-webview';
 import { useAppState } from '../../src/app-state';
 import { createStudyAbroadConsultation, getStudyAbroadCountries } from '../../src/api/studyabroadApi';
 import { checkModuleAccess, getModules } from '../../src/api/moduleAccessApi';
+import { leaveIfOpenedDirectly, usePageBack } from '../../src/back-navigation';
+import { stayOnPage } from '../../src/navigation-history';
 import { palette } from '../../src/careermap-data';
 import { AnimatedPressable, Screen, SectionHeader, UnlockBottomSheet } from '../../src/careermap-ui';
 import { openSubscriptionPrompt } from '../../src/subscription-flow';
@@ -638,11 +640,25 @@ const closeDatePicker = () => setDatePickerField(null);
             </Modal>
         );
     };
-    if (selected !== null && !selectedCountry) {
+    const closeSubmitted = () => {
+        setSubmitted(false);
+        setShowForm(false);
+        setConsultationDetails(INITIAL_CONSULT_FORM);
+        setPreferredCountry('');
+        setSubmitError('');
+    };
+    const closeForm = () => setShowForm(false);
+    const closeCountry = () => {
+        leaveIfOpenedDirectly();
+        setSelected(null);
+    };
+    // The phone's back button does the same as the arrow on the page that is showing (same order as below).
+    const countryLoading = selected !== null && !selectedCountry;
+    usePageBack(submitted && !countryLoading ? closeSubmitted : showForm && !countryLoading ? closeForm : selected !== null ? closeCountry : null);
+
+    if (countryLoading) {
         return (<Screen animationKey={animationKey}>
-        <SectionHeader title="Study Abroad" subtitle="Loading destination details..." action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={() => {
-                    setSelected(null);
-                }}>
+        <SectionHeader title="Study Abroad" subtitle="Loading destination details..." action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={closeCountry}>
               <Ionicons name="arrow-back" size={18} color={preferences.darkMode ? '#ffffff' : palette.text}/>
             </Pressable>}/>
         <View className={`gap-3 rounded-[26px] border p-[22px] ${preferences.darkMode ? 'border-[#1a1a1a] bg-[#080808]' : 'border-line bg-card'}`}>
@@ -653,13 +669,7 @@ const closeDatePicker = () => setDatePickerField(null);
     }
     if (submitted) {
         return (<Screen animationKey={animationKey}>
-        <SectionHeader title="Submitted Successfully" subtitle="Your study abroad consultation request has been completed." action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={() => {
-                    setSubmitted(false);
-                    setShowForm(false);
-                    setConsultationDetails(INITIAL_CONSULT_FORM);
-                    setPreferredCountry('');
-                    setSubmitError('');
-                }}>
+        <SectionHeader title="Submitted Successfully" subtitle="Your study abroad consultation request has been completed." action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={closeSubmitted}>
               <Ionicons name="arrow-back" size={18} color={preferences.darkMode ? '#ffffff' : palette.text}/>
             </Pressable>}/>
         <View className={`items-center gap-4 rounded-[26px] border p-[22px] ${preferences.darkMode ? 'border-[#1a1a1a] bg-[#080808]' : 'border-line bg-card'}`}>
@@ -675,13 +685,7 @@ const closeDatePicker = () => setDatePickerField(null);
               Your study abroad consultation request has been recorded. We will help you shortlist countries, courses, and scholarship options.
             </Text>
           </View>
-          <AnimatedPressable className="rounded-[16px] bg-brand py-[14px] px-[16px]" onPress={() => {
-                setSubmitted(false);
-                setShowForm(false);
-                setConsultationDetails(INITIAL_CONSULT_FORM);
-                setPreferredCountry('');
-                setSubmitError('');
-            }}>
+          <AnimatedPressable className="rounded-[16px] bg-brand py-[14px] px-[16px]" onPress={closeSubmitted}>
             <Text className="text-center text-[14px] font-extrabold text-white">Done</Text>
           </AnimatedPressable>
         </View>
@@ -691,7 +695,7 @@ const closeDatePicker = () => setDatePickerField(null);
         const darkMode = preferences.darkMode;
         return (<>
         <Screen animationKey={animationKey}>
-        <SectionHeader title="Foreign University Admission" subtitle="Student Registration & Free Counselling Form" action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={() => setShowForm(false)}>
+        <SectionHeader title="Foreign University Admission" subtitle="Student Registration & Free Counselling Form" action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={closeForm}>
               <Ionicons name="arrow-back" size={18} color={darkMode ? '#ffffff' : palette.text}/>
             </Pressable>}/>
         <View className={`gap-[14px] rounded-[24px] border p-[18px] ${darkMode ? 'border-[#1a1a1a] bg-[#080808]' : 'border-line bg-card'}`}>
@@ -768,13 +772,7 @@ const closeDatePicker = () => setDatePickerField(null);
     if (selected !== null) {
         const country = selectedCountry;
         return (<Screen animationKey={animationKey}>
-        <SectionHeader title={country.title}  action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={() => {
-                    if (params.fromGlobalSearch === '1' && router.canGoBack()) {
-                        router.back();
-                        return;
-                    }
-                    setSelected(null);
-                }}>
+        <SectionHeader title={country.title}  action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={closeCountry}>
               <Ionicons name="arrow-back" size={18} color={preferences.darkMode ? '#ffffff' : palette.text}/>
             </Pressable>}/>
         {!unlocked ? (<View className="self-start rounded-full px-3 py-2" style={{ backgroundColor: `${palette.orange}12` }}>
@@ -871,6 +869,7 @@ const closeDatePicker = () => setDatePickerField(null);
     setShowUnlockSheet(true);
     return;
   }
+  stayOnPage();
   setSelected(index);
 }}>
             {/* Green open lock = open (free / full access), red lock = locked. Always shown, also when the module is free. */}

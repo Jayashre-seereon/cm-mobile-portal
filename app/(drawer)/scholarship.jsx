@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View, TextInput, useWindowDimensions } from 'react-native';
 import RenderHTML from 'react-native-render-html';
 import { useAppState } from '../../src/app-state';
+import { leaveIfOpenedDirectly, usePageBack } from '../../src/back-navigation';
+import { stayOnPage } from '../../src/navigation-history';
 import { palette } from '../../src/careermap-data';
 import { getScholarships, startScholarshipPreview ,getCategories} from '../../src/api/scholarshipApi';
 import { checkModuleAccess, getModules } from '../../src/api/moduleAccessApi';
@@ -394,6 +396,12 @@ const filtered = useMemo(() => {
     const detailUnlocked = selectedScholarship ? canAccessFreeDetail('scholarship', selectedScholarship.id) : true;
     const detailPreviewExpired = selectedScholarship ? expiredPreviewIds.includes(selectedScholarship.id) : false;
 
+    const closeScholarship = () => {
+        leaveIfOpenedDirectly();
+        resetToList();
+    };
+    usePageBack(selectedScholarship ? closeScholarship : null);
+
     if (selectedScholarship) {
         const item = selectedScholarship;
 
@@ -405,13 +413,7 @@ const filtered = useMemo(() => {
                     action={
                         <AnimatedPressable
                             className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`}
-                            onPress={() => {
-                                if (params.fromGlobalSearch === '1' && router.canGoBack()) {
-                                    router.back();
-                                    return;
-                                }
-                                resetToList();
-                            }}
+                            onPress={closeScholarship}
                         >
                             <Ionicons name="arrow-back" size={18} color={preferences.darkMode ? '#ffffff' : palette.text}/>
                         </AnimatedPressable>
@@ -884,7 +886,10 @@ const filtered = useMemo(() => {
                     <AnimatedPressable
                         key={item.id}
                         className={`relative min-h-[138px] gap-3 rounded-[22px] border p-4 ${preferences.darkMode ? 'border-[#1a1a1a] bg-[#080808]' : 'border-line bg-card'}`}
-                        onPress={() => openScholarship(item)}
+                        onPress={() => {
+                            stayOnPage();
+                            openScholarship(item);
+                        }}
                     >
                        <View className={`absolute right-4 top-4 h-8 w-8 items-center justify-center rounded-full ${detailOpen ? 'bg-[#ecf8ef]' : preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f8e8d8]'}`}>
                             <Ionicons name={detailOpen ? 'lock-open-outline' : 'lock-closed'} size={15} color={detailOpen ? palette.green : palette.primary}/>

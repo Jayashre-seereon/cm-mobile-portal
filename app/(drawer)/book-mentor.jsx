@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import RenderHTML from 'react-native-render-html';
 import { useWindowDimensions } from 'react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -7,6 +7,8 @@ import { ActivityIndicator, Animated, Image, Modal, Platform, Pressable, ScrollV
 import { createMentorOrder, getBookedMentorSlots, getMentors, verifyMentorPayment,getCategories} from '../../src/api/mentorApi';
 import { checkModuleAccess, getModules } from '../../src/api/moduleAccessApi';
 import { useAppState } from '../../src/app-state';
+import { goBack, leaveIfOpenedDirectly, usePageBack } from '../../src/back-navigation';
+import { stayOnPage } from '../../src/navigation-history';
 import { mentors, palette } from '../../src/careermap-data';
 import { AnimatedPressable, HierarchyFilterPanel, Pill, Screen, SectionHeader, UnlockBottomSheet } from '../../src/careermap-ui';
 import { openSubscriptionPrompt } from '../../src/subscription-flow';
@@ -775,12 +777,32 @@ const filteredMentors = useMemo(() => {
         }
     };
 
+    const closePayment = () => setShowPayment(false);
+    const closeMentor = () => {
+        leaveIfOpenedDirectly();
+        setSelectedMentorId(null);
+        setSelectedMentor(null);
+        setIsMentorLoading(false);
+        setSelectedDate('');
+        setSelectedSlot('');
+        setShowPayment(false);
+        setPaymentReference('');
+    };
+    // The phone's back button does the same as the arrow on the page that is showing (same order as below).
+    const moduleOpen = moduleAccessResolved && !moduleAccessError && moduleAccessAllowed;
+    const pageBack = !moduleOpen
+        ? null
+        : booked && activeMentor
+            ? resetMentorFlow
+            : activeMentor && showPayment
+                ? closePayment
+                : selectedMentorId !== null ? closeMentor : null;
+    // While a payment is being confirmed, back must not drop the booking.
+    usePageBack(isPaying ? () => {} : pageBack);
+
     if (!moduleAccessResolved) {
         return (<Screen animationKey="book-mentor-access-loading">
-            <SectionHeader title="Book Your Mentor" subtitle="Checking your subscription access." action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={() => {
-                setSelectedMentorId(null);
-                setSelectedMentor(null);
-            }}>
+            <SectionHeader title="Book Your Mentor" subtitle="Checking your subscription access." action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={() => goBack()}>
                 <Ionicons name="arrow-back" size={18} color={preferences.darkMode ? '#ffffff' : palette.text} />
             </Pressable>} />
             <View className={`flex-1 items-center justify-center gap-3 rounded-[24px] border p-6 ${preferences.darkMode ? 'border-[#1a1a1a] bg-[#080808]' : 'border-line bg-card'}`}>
@@ -806,10 +828,7 @@ const filteredMentors = useMemo(() => {
     }
     if (!moduleAccessAllowed) {
         return (<Screen animationKey="book-mentor-locked">
-            <SectionHeader title="Book Your Mentor Locked" subtitle="This module needs an active subscription." action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={() => {
-                setSelectedMentorId(null);
-                setSelectedMentor(null);
-            }}>
+            <SectionHeader title="Book Your Mentor Locked" subtitle="This module needs an active subscription." action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={() => goBack()}>
                 <Ionicons name="arrow-back" size={18} color={preferences.darkMode ? '#ffffff' : palette.text} />
             </Pressable>} />
             <View className={`gap-3 rounded-[26px] border p-6 ${preferences.darkMode ? 'border-[#1a1a1a] bg-[#080808]' : 'border-line bg-card'}`}>
@@ -892,7 +911,7 @@ const filteredMentors = useMemo(() => {
                     ? selectedBank.length > 0
                     : false;
         return (<Screen animationKey={animationKey}>
-            <SectionHeader title="Payment" subtitle="Booking summary and payment choices adapted from the prototype flow." action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={() => setShowPayment(false)}>
+            <SectionHeader title="Payment" subtitle="Booking summary and payment choices adapted from the prototype flow." action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={closePayment}>
                 <Ionicons name="arrow-back" size={18} color={preferences.darkMode ? '#ffffff' : palette.text} />
             </Pressable>} />
 
@@ -962,15 +981,7 @@ const filteredMentors = useMemo(() => {
     }
     if (isMentorLoading && selectedMentorId) {
         return (<Screen animationKey={animationKey}>
-            <SectionHeader title="Mentor Profile" subtitle="Loading mentor details from the server." action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={() => {
-                setSelectedMentorId(null);
-                setSelectedMentor(null);
-                setIsMentorLoading(false);
-                setSelectedDate('');
-                setSelectedSlot('');
-                setShowPayment(false);
-                setPaymentReference('');
-            }}>
+            <SectionHeader title="Mentor Profile" subtitle="Loading mentor details from the server." action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={closeMentor}>
                 <Ionicons name="arrow-back" size={18} color={preferences.darkMode ? '#ffffff' : palette.text} />
             </Pressable>} />
             <View className={`items-center gap-3 rounded-[24px] border p-6 ${preferences.darkMode ? 'border-[#1a1a1a] bg-[#080808]' : 'border-line bg-card'}`}>
@@ -985,19 +996,7 @@ const filteredMentors = useMemo(() => {
         const experienceValue = experienceMatch?.[1] || mentor.experience || '0';
         const experienceSuffix = experienceMatch?.[2] || 'yrs';
         return (<Screen animationKey={animationKey}>
-            <SectionHeader title="Mentor Profile" subtitle="Profile, schedule selection, and booking flow aligned with the reference prototype." action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={() => {
-                if (params.fromGlobalSearch === '1' && router.canGoBack()) {
-                    router.back();
-                    return;
-                }
-                setSelectedMentorId(null);
-                setSelectedMentor(null);
-                setIsMentorLoading(false);
-                setSelectedDate('');
-                setSelectedSlot('');
-                setShowPayment(false);
-                setPaymentReference('');
-            }}>
+            <SectionHeader title="Mentor Profile" subtitle="Profile, schedule selection, and booking flow aligned with the reference prototype." action={<Pressable className={`h-[38px] w-[38px] items-center justify-center rounded-[12px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-[#f2ebe6]'}`} onPress={closeMentor}>
                 <Ionicons name="arrow-back" size={18} color={preferences.darkMode ? '#ffffff' : palette.text} />
             </Pressable>} />
             {!isUnlocked('book-mentor') ? (<View className="self-start rounded-full px-3 py-2" style={{ backgroundColor: `${detailUnlocked || modulePreviewBanner ? palette.green : palette.orange}14` }}>
@@ -1285,6 +1284,7 @@ const filteredMentors = useMemo(() => {
                                 setShowUnlockSheet(true);
                                 return;
                             }
+                            stayOnPage();
                             setSelectedMentorId(String(mentor.id || index));
                             setShowBookingPanel(false);
                         }}>

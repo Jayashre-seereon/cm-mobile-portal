@@ -21,7 +21,8 @@ import * as Sharing from 'expo-sharing';
 import { File, Directory, Paths } from 'expo-file-system';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { goBack } from '../../src/back-navigation';
 import { useAuthStore } from '../../src/store/auth-store';
 import { getAttemptResult } from '../../src/api/psychometricAssessmentApi';
 import { CLUSTERS, INTERP, pct } from '../../src/features/assessment/data/careerCompassData';
@@ -3924,7 +3925,7 @@ useEffect(() => {
             </TouchableOpacity>
             <TouchableOpacity
               activeOpacity={0.85}
-              onPress={() => router.replace('/(drawer)/(tabs)/assessment')}
+              onPress={() => goBack('/(drawer)/(tabs)/assessment')}
               style={{ backgroundColor: '#F1F5F9', borderRadius: 20, paddingHorizontal: 20, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 5 }}
             >
               <Ionicons name="arrow-back" size={14} color={COLORS.dark} />
@@ -3958,7 +3959,7 @@ useEffect(() => {
       >
         <TouchableOpacity
           activeOpacity={0.8}
-          onPress={() => router.replace('/(drawer)/(tabs)/assessment')}
+          onPress={() => goBack('/(drawer)/(tabs)/assessment')}
           style={{
             flexDirection: 'row',
             alignItems: 'center',

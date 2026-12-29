@@ -1227,7 +1227,7 @@ export default function AssessmentLandingScreen() {
       </Modal>
 
       {/* Web fallback modal for confirmation */}
-      <Modal visible={showRetakeModal} transparent animationType="fade">
+      <Modal visible={showRetakeModal} transparent animationType="fade" onRequestClose={() => setShowRetakeModal(false)}>
         <View
           style={{
             flex: 1,

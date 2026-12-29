@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { useAppState } from '../../src/app-state';
 import { changePassword, createHelpCenterRequest, getApiErrorMessage, signOutOnServer } from '../../src/api/authApi';
+import { goBack, usePageBack } from '../../src/back-navigation';
 import { palette } from '../../src/careermap-data';
 import { AnimatedPressable, Screen } from '../../src/careermap-ui';
 import { StaggerFadeUpItem } from '../../src/page-transition';
@@ -86,6 +87,19 @@ export default function SettingsScreen() {
         { label: preferences.darkMode ? 'Light Mode' : 'Dark Mode', icon: preferences.darkMode ? 'sunny-outline' : 'moon-outline', color: palette.secondary, action: toggleDarkMode },
         { label: 'Help Centre', icon: 'help-circle-outline', color: palette.teal, action: () => setView('help') },
     ], [preferences.darkMode, requestProfileEdit, toggleDarkMode]);
+    // The page stays mounted, so each visit starts on the view it was opened for.
+    useFocusEffect(useCallback(() => {
+        setView(initialView === 'help' ? 'help' : 'menu');
+    }, [initialView]));
+    const closeView = () => {
+        // Help opened from another page (Subscription): back to that page, not to the settings menu.
+        if (view === 'help' && initialView === 'help') {
+            goBack();
+            return;
+        }
+        setView('menu');
+    };
+    usePageBack(view === 'menu' ? null : closeView);
     if (view === 'password') {
         const canSave = !isSavingPassword &&
             passwordForm.currentPassword.length > 0 &&
@@ -152,7 +166,7 @@ export default function SettingsScreen() {
         };
         return (<Screen>
         <View className="flex-row items-center gap-3">
-          <AnimatedPressable className={`h-10 w-10 items-center justify-center rounded-[14px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-surface'}`} onPress={() => setView('menu')}>
+          <AnimatedPressable className={`h-10 w-10 items-center justify-center rounded-[14px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-surface'}`} onPress={closeView}>
             <Ionicons name="arrow-back" size={18} color={preferences.darkMode ? '#ffffff' : palette.text}/>
           </AnimatedPressable>
           <Text className={`text-[20px] font-black ${preferences.darkMode ? 'text-white' : 'text-ink'}`}>Change Password</Text>
@@ -192,7 +206,7 @@ export default function SettingsScreen() {
     if (view === 'help') {
         return (<Screen>
         <View className="flex-row items-center gap-3">
-          <AnimatedPressable className={`h-10 w-10 items-center justify-center rounded-[14px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-surface'}`} onPress={() => setView('menu')}>
+          <AnimatedPressable className={`h-10 w-10 items-center justify-center rounded-[14px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-surface'}`} onPress={closeView}>
             <Ionicons name="arrow-back" size={18} color={preferences.darkMode ? '#ffffff' : palette.text}/>
           </AnimatedPressable>
           <Text className={`text-[20px] font-black ${preferences.darkMode ? 'text-white' : 'text-ink'}`}>Help Centre</Text>
@@ -253,7 +267,7 @@ export default function SettingsScreen() {
     }
     return (<Screen>
       <View className="flex-row items-center gap-3">
-        <AnimatedPressable className={`h-10 w-10 items-center justify-center rounded-[14px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-surface'}`} onPress={() => router.back()}>
+        <AnimatedPressable className={`h-10 w-10 items-center justify-center rounded-[14px] ${preferences.darkMode ? 'bg-[#111111]' : 'bg-surface'}`} onPress={() => goBack()}>
           <Ionicons name="arrow-back" size={18} color={preferences.darkMode ? '#ffffff' : palette.text}/>
         </AnimatedPressable>
         <Text className={`text-[20px] font-black ${preferences.darkMode ? 'text-white' : 'text-ink'}`}>Settings</Text>
