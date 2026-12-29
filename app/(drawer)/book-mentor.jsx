@@ -1215,7 +1215,7 @@ const filteredMentors = useMemo(() => {
                             className={`rounded-[10px] border px-3 py-2 text-[13px] ${preferences.darkMode ? 'border-[#1a1a1a] bg-[#111111] text-white' : 'border-line bg-[#f2ebe6] text-ink'}`}
                         />
                     </View>
-                    <ScrollView className="max-h-[220px]" keyboardShouldPersistTaps="handled">
+                    <ScrollView nestedScrollEnabled persistentScrollbar className="max-h-[220px]" keyboardShouldPersistTaps="handled">
                         {categoryFilter !== 'All' ? (
                             <Pressable
                                onPress={() => {

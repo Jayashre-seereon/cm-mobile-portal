@@ -14,21 +14,6 @@ function formatQuizCount(value) {
   return `${value} question${value === 1 ? '' : 's'}`;
 }
 
-function formatDateRange(from, to) {
-  if (!from && !to) {
-    return 'Dates not available';
-  }
-
-  const start = from ? new Date(from) : null;
-  const end = to ? new Date(to) : null;
-
-  if (start && !Number.isNaN(start.getTime()) && end && !Number.isNaN(end.getTime())) {
-    return `${start.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} - ${end.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`;
-  }
-
-  return 'Dates not available';
-}
-
 export default function QuizScreen() {
   const params = useLocalSearchParams();
   const { preferences } = useAppState();
@@ -406,7 +391,6 @@ export default function QuizScreen() {
                 <Text className={`mt-1 text-[18px] font-extrabold ${preferences.darkMode ? 'text-white' : 'text-ink'}`}>
                   {formatQuizCount(totalQuestions)}
                 </Text>
-                <Text className={`mt-1 text-[13px] ${preferences.darkMode ? 'text-[#b7aeb9]' : 'text-muted'}`}>{formatDateRange(selectedQuiz.from, selectedQuiz.to)}</Text>
               </View>
               <View className="rounded-[18px] bg-[#fff2ef] px-3 py-2">
                 <Text className="text-[11px] font-bold text-brand">{selectedQuiz.duration} min</Text>
@@ -531,9 +515,6 @@ export default function QuizScreen() {
                     </Text>
                     <Text className={`text-[13px] font-medium ${preferences.darkMode ? 'text-[#b7aeb9]' : 'text-muted'}`}>
                       {quizTypeLabel}
-                    </Text>
-                    <Text className={`mt-2 text-[14px] font-semibold ${preferences.darkMode ? 'text-white' : 'text-ink'}`}>
-                      {formatDateRange(quiz.from, quiz.to)}
                     </Text>
                   </View>
 

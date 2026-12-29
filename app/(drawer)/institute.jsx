@@ -460,7 +460,7 @@ const animationKey = `institute-list-${typeFilter}-${stateFilter}-${showFilters 
                             className={`rounded-[10px] border px-3 py-2 text-[13px] ${preferences.darkMode ? 'border-[#1a1a1a] bg-[#111111] text-white' : 'border-line bg-[#f2ebe6] text-ink'}`}
                         />
                     </View>
-                    <ScrollView className="max-h-[220px]" keyboardShouldPersistTaps="handled">
+                    <ScrollView nestedScrollEnabled persistentScrollbar className="max-h-[220px]" keyboardShouldPersistTaps="handled">
                         {categoryFilter !== 'All' ? (
                             <Pressable onPress={() => { clearSearchFocus(); setCategoryFilter('All'); setPage(1); setCategorySearchQuery(''); setShowCategoryDropdown(false); }} className={`border-b px-4 py-3 ${preferences.darkMode ? 'border-[#1a1a1a]' : 'border-line'}`}>
                                 <Text className="text-[13px] font-bold text-brand">All Domains</Text>
@@ -505,7 +505,7 @@ const animationKey = `institute-list-${typeFilter}-${stateFilter}-${showFilters 
                             className={`rounded-[10px] border px-3 py-2 text-[13px] ${preferences.darkMode ? 'border-[#1a1a1a] bg-[#111111] text-white' : 'border-line bg-[#f2ebe6] text-ink'}`}
                         />
                     </View>
-                    <ScrollView className="max-h-[220px]" keyboardShouldPersistTaps="handled">
+                    <ScrollView nestedScrollEnabled persistentScrollbar className="max-h-[220px]" keyboardShouldPersistTaps="handled">
                         {countryFilter !== 'All' ? (
                             <Pressable onPress={() => { clearSearchFocus(); selectCountry('All'); setCountrySearchQuery(''); setShowCountryDropdown(false); }} className={`border-b px-4 py-3 ${preferences.darkMode ? 'border-[#1a1a1a]' : 'border-line'}`}>
                                 <Text className="text-[13px] font-bold text-brand">All Countries</Text>
@@ -548,7 +548,7 @@ const animationKey = `institute-list-${typeFilter}-${stateFilter}-${showFilters 
                             className={`rounded-[10px] border px-3 py-2 text-[13px] ${preferences.darkMode ? 'border-[#1a1a1a] bg-[#111111] text-white' : 'border-line bg-[#f2ebe6] text-ink'}`}
                         />
                     </View>
-                    <ScrollView className="max-h-[220px]" keyboardShouldPersistTaps="handled">
+                    <ScrollView nestedScrollEnabled persistentScrollbar className="max-h-[220px]" keyboardShouldPersistTaps="handled">
                         {stateFilter !== 'All' ? (
                             <Pressable onPress={() => { clearSearchFocus(); setStateFilter('All'); setPage(1); setStateSearchQuery(''); setShowStateDropdown(false); }} className={`border-b px-4 py-3 ${preferences.darkMode ? 'border-[#1a1a1a]' : 'border-line'}`}>
                                 <Text className="text-[13px] font-bold text-brand">All States</Text>
@@ -593,7 +593,7 @@ const animationKey = `institute-list-${typeFilter}-${stateFilter}-${showFilters 
                             className={`rounded-[10px] border px-3 py-2 text-[13px] ${preferences.darkMode ? 'border-[#1a1a1a] bg-[#111111] text-white' : 'border-line bg-[#f2ebe6] text-ink'}`}
                         />
                     </View>
-                    <ScrollView className="max-h-[220px]" keyboardShouldPersistTaps="handled">
+                    <ScrollView nestedScrollEnabled persistentScrollbar className="max-h-[220px]" keyboardShouldPersistTaps="handled">
                         {typeFilter !== 'All' ? (
                             <Pressable onPress={() => { clearSearchFocus(); setTypeFilter('All'); setPage(1); setTypeSearchQuery(''); setShowTypeDropdown(false); }} className={`border-b px-4 py-3 ${preferences.darkMode ? 'border-[#1a1a1a]' : 'border-line'}`}>
                                 <Text className="text-[13px] font-bold text-brand">All Types</Text>

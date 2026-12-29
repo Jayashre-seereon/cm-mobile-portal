@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import RenderHTML from 'react-native-render-html';import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getCareerLibraryCategoriesByStream, getCareerLibraryDetails, getCareerLibraryNext, getCareerLibraryStreams, startCareerLibraryPreview } from '../../../src/api/careerLibraryApi';
 import { getCareerLibraryInstitutions, getInstituteFilters } from '../../../src/api/instituteApi';
@@ -199,7 +199,7 @@ function InstituteResultsSection({ title, scope, region, badge, emptyText, showL
                 </View>
                 {showStateOptions ? (
                     <View className={`max-h-[220px] rounded-[12px] border ${darkMode ? 'border-[#302a30] bg-[#080808]' : 'border-[#d7c3bc] bg-white'}`}>
-                        <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                        <ScrollView nestedScrollEnabled persistentScrollbar keyboardShouldPersistTaps="handled">
                             <Pressable onPress={() => { setState(''); setPage(1); setShowStateOptions(false); }} className="border-b px-3 py-2.5" style={{ borderColor: darkMode ? '#302a30' : '#eee2dd' }}>
                                 <Text className={`text-[12px] font-semibold ${!state ? 'text-brand' : darkMode ? 'text-white' : 'text-ink'}`}>All States</Text>
                             </Pressable>
@@ -745,12 +745,17 @@ export default function CareerLibraryScreen() {
             return { ok: true, sessionId: null };
         }
 
+        // The user went back (or tapped something else) while waiting: don't start a countdown or
+        // show the unlock sheet for a page that is no longer being opened.
+        const requestId = categoryRequestIdRef.current;
+        const isStale = () => requestId !== categoryRequestIdRef.current;
         try {
             const preview = await startCareerLibraryPreview({
                 moduleId: resolvedModuleId,
                 pageType,
                 pageId,
             });
+            if (isStale()) return { ok: false, sessionId: null };
 
             // The server answers HTTP 200 with allowed:false when this content isn't free in preview
             // (its category isn't marked free): show the unlock sheet instead of an empty page.
@@ -777,6 +782,7 @@ export default function CareerLibraryScreen() {
 
             return { ok: true, sessionId };
         } catch (err) {
+            if (isStale()) return { ok: false, sessionId: null };
             if (err?.response?.status === 403) {
                 setLockSheetDismissible(true);
                 setShowUnlockSheet(true);
@@ -1171,17 +1177,23 @@ export default function CareerLibraryScreen() {
         const fallback = setTimeout(() => setSearchDoneKey(pendingSearchKey), 15000);
         return () => clearTimeout(fallback);
     }, [searchPending, pendingSearchKey]);
-    useSearchDeepLink(params.searchKey, moduleAccessReady && !loading, () => {
+    const searchActive = useSearchDeepLink(params.searchKey, moduleAccessReady && !loading, () => {
         const key = pendingSearchKey;
         openFromSearch()
             .catch(() => {})
             .finally(() => setSearchDoneKey(key));
     });
     const handleBack = () => {
-        if (params.fromGlobalSearch === '1' && router.canGoBack()) {
+        // Only while the page the search opened is still in use: the tab keeps its route params, so a
+        // later visit would otherwise jump out of the archive instead of going one step back.
+        if (params.fromGlobalSearch === '1' && searchActive && router.canGoBack()) {
             router.back();
             return;
         }
+        // Drop a page that is still loading, or its answer would pull the user forward again.
+        categoryRequestIdRef.current += 1;
+        setLoading(false);
+        setError('');
         if (currentLevel === 'details') {
             setCurrentLevel(detailReturnLevel);
         }
@@ -1191,10 +1203,28 @@ export default function CareerLibraryScreen() {
         else if (currentLevel === 'categories') {
             setCurrentLevel('streams');
         }
+        else if (currentLevel === 'secondcategory') {
+            setCurrentLevel(categories.length ? 'categories' : 'streams');
+        }
         else {
             setCurrentLevel('streams');
         }
     };
+    // Android back does the same as the arrow on the page: one step up (details > list > stream).
+    // Only the first archive page lets it through, which goes to Home.
+    const hardwareBackRef = useRef(null);
+    useEffect(() => {
+        hardwareBackRef.current = currentLevel === 'streams' ? null : handleBack;
+    });
+    useFocusEffect(useCallback(() => {
+        if (Platform.OS !== 'android') return undefined;
+        const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+            if (!hardwareBackRef.current) return false;
+            hardwareBackRef.current();
+            return true;
+        });
+        return () => subscription.remove();
+    }, []));
     const renderStreamGrid = (items) => (<View className="flex-row flex-wrap gap-3">
       {items.map((item, index) => (<StaggerFadeUpItem key={`stream-${item?.id ?? index}`} index={index} style={{ width: '48%', flexGrow: 0, flexShrink: 0 }}>
           <Pressable onPress={() => {
@@ -1630,22 +1660,24 @@ export default function CareerLibraryScreen() {
           </View>) : null}
       </View>
 
-      {currentLevel === 'streams' ? (<ScrollView className="flex-1" contentContainerClassName="gap-3 px-5 pb-2" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 72, 88) }} showsVerticalScrollIndicator={false} {...mobileAssistantScrollProps}>
+      {/* nestedScrollEnabled: these sit between the page scroll and the state list. Without it Android gives
+          the drag to the page, and the state list can't be scrolled. */}
+      {currentLevel === 'streams' ? (<ScrollView nestedScrollEnabled className="flex-1" contentContainerClassName="gap-3 px-5 pb-2" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 72, 88) }} showsVerticalScrollIndicator={false} {...mobileAssistantScrollProps}>
           {loading ? (<Text className={`mt-4 text-[13px] ${preferences.darkMode ? 'text-[#b7aeb9]' : 'text-muted'}`}>Loading streams...</Text>) : null}
           {error ? (<Text className="mt-4 text-[13px] font-semibold text-red-500">{error}</Text>) : null}
           {renderStreamGrid(streamItems)}
-        </ScrollView>) : currentLevel === 'categories' ? (<ScrollView className="flex-1" contentContainerClassName="gap-3 px-5 pb-2" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 72, 88) }} showsVerticalScrollIndicator={false} {...mobileAssistantScrollProps}>
+        </ScrollView>) : currentLevel === 'categories' ? (<ScrollView nestedScrollEnabled className="flex-1" contentContainerClassName="gap-3 px-5 pb-2" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 72, 88) }} showsVerticalScrollIndicator={false} {...mobileAssistantScrollProps}>
           {loading ? (<Text className={`mt-4 text-[13px] ${preferences.darkMode ? 'text-[#b7aeb9]' : 'text-muted'}`}>Loading categories...</Text>) : null}
           {error ? (<View className={`mt-4 flex-row items-center justify-between gap-3 rounded-[14px] border px-3 py-3 ${preferences.darkMode ? 'border-red-900 bg-[#241414]' : 'border-red-200 bg-red-50'}`}><Text className="flex-1 text-[13px] font-semibold text-red-600">{error}</Text>{selectedStream ? <Pressable onPress={() => handleClick('stream', selectedStream.id, selectedStream)} className="rounded-full bg-brand px-3 py-2"><Text className="text-[12px] font-bold text-white">Retry</Text></Pressable> : null}</View>) : null}
           {renderCategoryGrid(categories)}
           {!loading && !error && categories.length === 0 ? <Text className={`mt-4 text-[13px] ${preferences.darkMode ? 'text-[#b7aeb9]' : 'text-muted'}`}>No categories are available for this stream yet.</Text> : null}
-        </ScrollView>) : currentLevel === 'details' ? (<ScrollView className="flex-1" contentContainerClassName="gap-3 px-5 pb-2" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 72, 88) }} showsVerticalScrollIndicator={false} {...mobileAssistantScrollProps}>
+        </ScrollView>) : currentLevel === 'details' ? (<ScrollView nestedScrollEnabled className="flex-1" contentContainerClassName="gap-3 px-5 pb-2" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 72, 88) }} showsVerticalScrollIndicator={false} {...mobileAssistantScrollProps}>
           {loading ? (<Text className={`mt-4 text-[13px] ${preferences.darkMode ? 'text-[#b7aeb9]' : 'text-muted'}`}>Loading details...</Text>) : null}
           {error ? (<Text className="mt-4 text-[13px] font-semibold text-red-500">{error}</Text>) : null}
          
           {details.length > 0 ? details.map((detail, index) => renderDetailItem(detail, index)) : !loading ? (<Text className={`mt-4 text-[13px] ${preferences.darkMode ? 'text-gray-300' : 'text-gray-900'}`}>No details available for this selection.</Text>) : null}
         </ScrollView>) : (
-            <ScrollView className="flex-1" contentContainerClassName="gap-3 px-5 pb-2" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 72, 88) }} showsVerticalScrollIndicator={false} {...mobileAssistantScrollProps}>
+            <ScrollView nestedScrollEnabled className="flex-1" contentContainerClassName="gap-3 px-5 pb-2" contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 72, 88) }} showsVerticalScrollIndicator={false} {...mobileAssistantScrollProps}>
           {loading ? (<Text className={`mt-4 text-[13px] ${preferences.darkMode ? 'text-[#b7aeb9]' : 'text-muted'}`}>Loading...</Text>) : null}
           {error ? (<Text className="mt-4 text-[13px] font-semibold text-red-500">{error}</Text>) : null}
           {currentLevel === 'secondcategory' && renderStepList(secondCategories, 'second')}
